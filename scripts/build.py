@@ -1,0 +1,592 @@
+"""Generates every SVG in ../assets.
+
+All text is converted to Fira Code glyph outlines, so the images render the
+same on every OS without depending on installed fonts.
+
+    python3 scripts/build.py
+"""
+import math
+import random
+from pathlib import Path
+
+from fontTools.pens.pointInsidePen import PointInsidePen
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.ttLib import TTFont
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets"
+FONT_DIR = Path.home() / "Library" / "Fonts"
+
+INK, LINE, BONE, MUTED, DIM, SIGNAL = "#0B0B0D", "#24242A", "#EDEAE3", "#8C8C94", "#4A4A53", "#FF5A1F"
+LIGHT = {"fg": "#1F2328", "muted": "#59636E", "line": "#D1D9E0"}
+DARK = {"fg": BONE, "muted": MUTED, "line": "#30363D"}
+
+random.seed(7)
+
+
+# ── fonts ──────────────────────────────────────────────────────────────
+class Face:
+    def __init__(self, weight, prefix):
+        f = TTFont(FONT_DIR / f"FiraCode-{weight}.ttf")
+        self.gs, self.cmap, self.hmtx = f.getGlyphSet(), f.getBestCmap(), f["hmtx"]
+        self.upm, self.cap, self.prefix = f["head"].unitsPerEm, f["OS/2"].sCapHeight, prefix
+
+    def name(self, ch):
+        return self.cmap[ord(ch)]
+
+    def adv(self, ch):
+        return self.hmtx[self.name(ch)][0]
+
+    def d(self, ch):
+        pen = SVGPathPen(self.gs)
+        self.gs[self.name(ch)].draw(pen)
+        return pen.getCommands()
+
+    def inside(self, ch, x, y):
+        pen = PointInsidePen(self.gs, (x, y))
+        self.gs[self.name(ch)].draw(pen)
+        return pen.getResult()
+
+
+FACES = {"R": Face("Regular", "r"), "M": Face("Medium", "m"), "B": Face("Bold", "b"), "L": Face("Light", "l")}
+
+
+def text_width(s, size, face="R", ls=0.0):
+    F = FACES[face]
+    return sum(F.adv(c) for c in s) * size / F.upm + ls * (len(s) - 1)
+
+
+# ── svg document ───────────────────────────────────────────────────────
+class SVG:
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.glyphs, self.defs, self.css, self.body = {}, [], [], []
+
+    def glyph(self, face, ch):
+        F = FACES[face]
+        gid = f"{F.prefix}{ord(ch):x}"
+        if gid not in self.glyphs:
+            self.glyphs[gid] = F.d(ch)
+        return gid
+
+    def text(self, s, x, y, size, face="R", fill=BONE, anchor="start", ls=0.0, attrs="", wrap=None):
+        """Returns (markup, width). `wrap(i, ch, use_markup, char_x)` can wrap each glyph."""
+        F = FACES[face]
+        k = size / F.upm
+        w = text_width(s, size, face, ls)
+        x -= {"start": 0, "middle": w / 2, "end": w}[anchor]
+        parts, cx = [], x
+        for i, ch in enumerate(s):
+            if ch != " ":
+                use = f'<use href="#{self.glyph(face, ch)}" transform="translate({cx:.2f} {y:.2f}) scale({k:.5f} {-k:.5f})"/>'
+                parts.append(wrap(i, ch, use, cx) if wrap else use)
+            cx += F.adv(ch) * k + ls
+        return f'<g fill="{fill}"{attrs}>{"".join(parts)}</g>', w
+
+    def add(self, *m):
+        self.body.extend(m)
+
+    def render(self, name, label):
+        glyphs = "".join(f'<path id="{k}" d="{v}"/>' for k, v in self.glyphs.items())
+        css = "\n".join(self.css) + "\n@media (prefers-reduced-motion: reduce){*{animation:none!important}}"
+        svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
+            f'viewBox="0 0 {self.w} {self.h}" role="img" aria-label="{label}">'
+            f"<title>{label}</title><style>{css}</style>"
+            f'<defs>{glyphs}{"".join(self.defs)}</defs>{"".join(self.body)}</svg>'
+        )
+        (OUT / name).write_text(svg)
+        print(f"{name:28s} {len(svg) / 1024:6.1f} KB")
+
+
+def panel(s, rx=16):
+    s.add(f'<rect x=".5" y=".5" width="{s.w - 1}" height="{s.h - 1}" rx="{rx}" fill="{INK}" stroke="{LINE}"/>')
+
+
+def corners(s, m=14, L=10, color=DIM):
+    w, h = s.w, s.h
+    p = [f"M{m} {m + L}V{m}H{m + L}", f"M{w - m - L} {m}H{w - m}V{m + L}",
+         f"M{m} {h - m - L}V{h - m}H{m + L}", f"M{w - m - L} {h - m}H{w - m}V{h - m - L}"]
+    s.add(f'<path d="{" ".join(p)}" fill="none" stroke="{color}" stroke-width="1.2"/>')
+
+
+# ── hero ───────────────────────────────────────────────────────────────
+def hero():
+    s = SVG(900, 470)
+    W, H = s.w, s.h
+    panel(s, 18)
+    s.defs.append(
+        f'<linearGradient id="sw" gradientUnits="userSpaceOnUse" x1="-400" y1="0" x2="-100" y2="0">'
+        f'<stop offset="0" stop-color="{BONE}"/><stop offset=".5" stop-color="{SIGNAL}"/><stop offset="1" stop-color="{BONE}"/>'
+        f'<animate attributeName="x1" values="-400;1000" dur="6s" repeatCount="indefinite"/>'
+        f'<animate attributeName="x2" values="-100;1300" dur="6s" repeatCount="indefinite"/></linearGradient>'
+        f'<radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="450" cy="330" r="460" gradientTransform="translate(0 330) scale(1 .45) translate(0 -330)"><stop offset="0" stop-color="{SIGNAL}" stop-opacity=".16"/>'
+        f'<stop offset="1" stop-color="{SIGNAL}" stop-opacity="0"/></radialGradient>'
+        f'<clipPath id="hc"><rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="17"/></clipPath>'
+    )
+    # faint dot grid
+    s.defs.append(f'<pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">'
+                  f'<circle cx="1" cy="1" r=".8" fill="{DIM}" fill-opacity=".35"/></pattern>')
+    s.add(f'<g clip-path="url(#hc)"><rect width="{W}" height="300" fill="url(#grid)"/>'
+          f'<rect width="{W}" height="{H}" fill="url(#glow)"/>')
+
+    # perspective wave field
+    rows, dur = 15, 2.4
+    field, starts = [], []
+    for r in range(rows):
+        t = r / (rows - 1)
+        y0 = 305 + (t ** 1.6) * 150
+        sp = 12 + t * 15
+        n = int(1060 / sp) + 1
+        amp = 2 + t * 12
+        s.css.append(f"@keyframes w{r}{{from{{transform:translateY({-amp:.1f}px)}}to{{transform:translateY({amp:.1f}px)}}}}"
+                     f".w{r}{{animation:w{r} {dur}s ease-in-out infinite alternate}}")
+        dots = []
+        for c in range(n):
+            x = 450 + (c - (n - 1) / 2) * sp
+            if not -10 < x < W + 10:
+                continue
+            delay = -(((x / W) * 2.6 + t * 1.8) % (2 * dur))
+            dots.append(f'<circle cx="{x:.1f}" cy="{y0:.1f}" r="{0.6 + t * 1.25:.2f}" style="animation-delay:{delay:.2f}s"/>')
+            starts.append((x, y0))
+        field.append(f'<g class="w{r}" fill-opacity="{0.16 + t * 0.62:.2f}">{"".join(dots)}</g>')
+    s.add(f'<g fill="url(#sw)">{"".join(field)}</g>')
+
+    # name: dot-matrix assembles from the field, then resolves into solid glyphs
+    name, F = "ABDUL RAHMAN", FACES["B"]
+    size = 740 / (len(name) * F.adv("A") / F.upm)
+    k = size / F.upm
+    adv = F.adv("A") * k
+    base, x0 = 212, 450 - len(name) * adv / 2
+    top = base - F.cap * k
+    step = 4.4
+    dots = []
+    gy = top - 2
+    while gy < base + 2:
+        gx = x0
+        while gx < x0 + len(name) * adv:
+            i = int((gx - x0) // adv)
+            ch = name[i]
+            if ch != " " and F.inside(ch, (gx - (x0 + i * adv)) / k, (base - gy) / k):
+                sx, sy = random.choice(starts)
+                d = 0.15 + (gx - x0) / 740 * 0.9 + random.random() * 0.45
+                dots.append(f'<circle cx="{gx:.1f}" cy="{gy:.1f}" r="1.45" '
+                            f'style="--x:{sx - gx:.0f}px;--y:{sy - gy:.0f}px;animation-delay:{d:.2f}s"/>')
+            gx += step
+        gy += step
+    s.css.append("@keyframes fly{from{transform:translate(var(--x),var(--y));opacity:0}25%{opacity:1}}"
+                 ".nd circle{animation:fly 1.7s cubic-bezier(.16,1,.3,1) both}")
+    wipe_start, wipe_dur, x1 = 2.55, 0.9, x0 + len(name) * adv
+    tot = wipe_start + wipe_dur
+    kt = f"0;{wipe_start / tot:.3f};1"
+    s.defs.append(
+        f'<clipPath id="solid"><rect x="{x0 - 10:.1f}" y="{top - 20:.1f}" height="{size:.1f}" width="0">'
+        f'<animate attributeName="width" values="0;0;{x1 - x0 + 20:.1f}" keyTimes="{kt}" dur="{tot}s" fill="freeze"/></rect></clipPath>'
+        f'<clipPath id="dotc"><rect x="0" y="0" height="{H}" width="{W}">'
+        f'<animate attributeName="x" values="0;{x0 - 10:.1f};{x1 + 10:.1f}" keyTimes="{kt}" dur="{tot}s" fill="freeze"/></rect></clipPath>'
+        f'<clipPath id="scan"><rect x="-80" y="{top - 20:.1f}" width="46" height="{size:.1f}">'
+        f'<animate attributeName="x" values="{x0 - 80:.0f};{x1 + 40:.0f};{x1 + 40:.0f}" keyTimes="0;.18;1" dur="7s" begin="4.2s" repeatCount="indefinite"/></rect></clipPath>'
+    )
+    s.add(f'<g class="nd" fill="{BONE}" clip-path="url(#dotc)">{"".join(dots)}</g>')
+    solid, _ = s.text(name, 450, base, size, "B", BONE, "middle")
+    scan, _ = s.text(name, 450, base, size, "B", SIGNAL, "middle")
+    s.add(f'<g clip-path="url(#solid)">{solid}</g><g clip-path="url(#scan)">{scan}</g>')
+    # wipe edge
+    s.add(f'<rect x="{x0 - 10:.1f}" y="{top - 14:.1f}" width="2" height="{size * 0.82:.1f}" fill="{SIGNAL}" opacity="0">'
+          f'<animate attributeName="x" values="{x0 - 10:.1f};{x0 - 10:.1f};{x1 + 10:.1f}" keyTimes="{kt}" dur="{tot}s" fill="freeze"/>'
+          f'<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;{wipe_start / tot:.3f};{(wipe_start + .05) / tot:.3f};.97;1" dur="{tot}s" fill="freeze"/></rect>')
+
+    # eyebrow + rotating line
+    s.css.append("@keyframes up{from{opacity:0;transform:translateY(8px)}}"
+                 ".in1{animation:up .8s 3.1s cubic-bezier(.16,1,.3,1) both}.in2{animation:up .8s 3.35s cubic-bezier(.16,1,.3,1) both}"
+                 ".in0{animation:up .8s .2s cubic-bezier(.16,1,.3,1) both}")
+    eb, ew = s.text("AI & DATA ENGINEER", 450 + 9, 112, 12.5, "M", MUTED, "middle", ls=3.2)
+    s.add(f'<g class="in0"><circle cx="{450 - ew / 2 - 5:.1f}" cy="107.6" r="3.2" fill="{SIGNAL}">'
+          f'<animate attributeName="opacity" values="1;.25;1" dur="1.6s" repeatCount="indefinite"/></circle>{eb}</g>')
+
+    words = ["agentic systems", "streaming data pipelines", "applied machine learning", "honest model evaluation"]
+    fs, lh = 17, 26
+    prefix = "I build "
+    pw = text_width(prefix, fs, "R")
+    longest = max(text_width(w, fs, "M") for w in words)
+    lx = 450 - (pw + longest) / 2
+    ly = 262
+    pre, _ = s.text(prefix, lx, ly, fs, "R", MUTED)
+    stack = []
+    for i, w in enumerate(words + words[:1]):
+        m, ww = s.text(w, lx + pw, ly + i * lh, fs, "M", BONE)
+        stack.append(m + f'<rect x="{lx + pw + ww + 4:.1f}" y="{ly + i * lh - 13:.1f}" width="9" height="16" fill="{SIGNAL}" class="cur"/>')
+    n = len(words)
+    frames = []
+    for i in range(n + 1):
+        p0 = i / n * 100
+        frames.append(f"{p0:.2f}%{{transform:translateY({-i * lh}px)}}")
+        if i < n:
+            frames.append(f"{p0 + 100 / n - 4:.2f}%{{transform:translateY({-i * lh}px)}}")
+    s.css.append("@keyframes roll{" + "".join(frames) + "}.roll{animation:roll 11s cubic-bezier(.7,0,.2,1) 3.6s infinite}"
+                 "@keyframes blink{50%{opacity:0}}.cur{animation:blink 1s steps(1) infinite}")
+    s.defs.append(f'<clipPath id="slot"><rect x="0" y="{ly - 19}" width="{W}" height="{lh}"/></clipPath>')
+    s.add(f'<g class="in2">{pre}<g clip-path="url(#slot)"><g class="roll">{"".join(stack)}</g></g></g>')
+
+    # HUD
+    hl, _ = s.text("~/abdulrahman1807", 34, 44, 11, "R", DIM)
+    hr, _ = s.text("README.md", W - 34, 44, 11, "R", DIM, "end")
+    s.add(hl, hr)
+    s.add("</g>")
+    corners(s)
+    s.render("hero.svg", "Abdul Rahman — AI and data engineer")
+
+
+# ── section headers (light + dark) ─────────────────────────────────────
+def header(idx, label, slug):
+    for theme, pal in (("dark", DARK), ("light", LIGHT)):
+        s = SVG(900, 64)
+        s.css.append("@keyframes draw{from{transform:scaleX(0)}}.ln{transform-origin:0 0;animation:draw 1.4s cubic-bezier(.16,1,.3,1) .2s both}"
+                     "@keyframes rise{from{opacity:0;transform:translateY(10px)}}")
+        num, nw = s.text(idx, 2, 40, 13, "M", SIGNAL)
+        lab, lw = s.text(label, 2 + nw + 18, 40, 13, "M", pal["fg"], ls=3,
+                         wrap=lambda i, ch, u, x: f'<g style="animation:rise .6s {0.25 + i * 0.03:.2f}s cubic-bezier(.16,1,.3,1) both">{u}</g>')
+        lx = 2 + nw + 18 + lw + 22
+        s.add(num, lab,
+              f'<rect class="ln" x="{lx:.1f}" y="35" width="{898 - lx:.1f}" height="1" fill="{pal["line"]}"/>',
+              f'<rect x="{lx:.1f}" y="33" width="5" height="5" fill="{SIGNAL}"><animate attributeName="x" values="{lx:.1f};{892:.1f};{lx:.1f}" dur="9s" repeatCount="indefinite" calcMode="spline" keySplines=".6 0 .4 1;.6 0 .4 1"/></rect>')
+        s.render(f"h-{slug}-{theme}.svg", f"{idx} {label}")
+
+
+# ── terminal intro ─────────────────────────────────────────────────────
+def terminal():
+    lines = [
+        ("$", "whoami"),
+        ("", "abdul rahman. ai & data engineer, india."),
+        ("$", "cat what-i-build.txt"),
+        ("→", "agents that show their evidence and leave the risky calls to a person"),
+        ("→", "data pipelines that hold up on messy, real-world data"),
+        ("→", "models compared with real statistics, not a single lucky score"),
+        ("$", ""),
+    ]
+    s = SVG(900, 290)
+    panel(s)
+    s.add(f'<path d="M1 46H899" stroke="{LINE}"/>')
+    for i, c in enumerate((DIM, DIM, SIGNAL)):
+        s.add(f'<circle cx="{28 + i * 18}" cy="23.5" r="5" fill="{c}"/>')
+    t, _ = s.text("zsh — ~/abdulrahman1807", 450, 28, 11.5, "R", DIM, "middle")
+    s.add(t)
+    s.css.append("@keyframes on{from{opacity:0}to{opacity:1}}.k{animation:on .01s both}")
+    fs, cw = 14.5, text_width("a", 14.5)
+    clock = 0.6
+    for li, (sym, body) in enumerate(lines):
+        y = 88 + li * 28
+        x = 34
+        if sym:
+            m, _ = s.text(sym, x, y, fs, "B", SIGNAL if sym == "$" else MUTED,
+                          attrs=f' class="k" style="animation-delay:{clock:.2f}s"')
+            s.add(m)
+            x += cw * 2
+        typed = sym == "$"
+        color = BONE if typed or sym == "" else BONE
+        if sym == "→":
+            color = BONE
+        if sym == "":
+            color = MUTED
+        start = clock
+        speed = 0.045 if typed else 0.012
+
+        def wrap(i, ch, u, cx, start=start, speed=speed):
+            return f'<g class="k" style="animation-delay:{start + i * speed:.3f}s">{u}</g>'
+
+        m, w = s.text(body, x, y, fs, "M" if typed else "R", color, wrap=wrap)
+        s.add(m)
+        end = start + len(body) * speed
+        if li == len(lines) - 1:
+            s.add(f'<rect x="{x:.1f}" y="{y - 12.5:.1f}" width="9" height="17" fill="{SIGNAL}" class="k cur" '
+                  f'style="animation:on .01s {end:.2f}s both,blink 1s steps(1) {end:.2f}s infinite"/>')
+        elif typed and body:
+            xs = ";".join(f"{x + j * cw:.1f}" for j in range(len(body) + 1))
+            s.add(f'<rect y="{y - 12.5:.1f}" width="9" height="17" fill="{SIGNAL}" x="{x:.1f}" opacity="0">'
+                  f'<animate attributeName="x" values="{xs}" calcMode="discrete" begin="{start:.2f}s" dur="{end - start + 0.001:.3f}s" fill="freeze"/>'
+                  f'<set attributeName="opacity" to="1" begin="{start:.2f}s" dur="{end - start + 0.35:.2f}s"/></rect>')
+        clock = end + (0.45 if typed else 0.18)
+    s.css.append("@keyframes blink{50%{opacity:0}}")
+    corners(s, color=LINE)
+    s.render("terminal.svg", "whoami: Abdul Rahman, AI and data engineer")
+
+
+# ── project cards ──────────────────────────────────────────────────────
+def card(idx, title, desc, metric, tags, viz, slug):
+    s = SVG(440, 270)
+    panel(s, 14)
+    s.css.append("@keyframes up{from{opacity:0;transform:translateY(6px)}}.u{animation:up .7s cubic-bezier(.16,1,.3,1) both}")
+    n, nw = s.text(idx, 26, 40, 11, "M", SIGNAL)
+    arrow, _ = s.text("↗", 414, 42, 15, "M", DIM, "end")
+    t, _ = s.text(title, 26, 70, 20, "B", BONE)
+    s.add(n, arrow, f'<g class="u" style="animation-delay:.1s">{t}</g>')
+    for i, line in enumerate(desc):
+        d, _ = s.text(line, 26, 94 + i * 18, 11.5, "R", MUTED)
+        s.add(f'<g class="u" style="animation-delay:{0.2 + i * 0.08:.2f}s">{d}</g>')
+    s.add(f'<path d="M26 {132 + 18 * (len(desc) - 2)}.5H414" stroke="{LINE}" stroke-dasharray="2 4"/>')
+    viz(s, 26, 150, 388, 62)
+    s.add(f'<path d="M26 220.5H414" stroke="{LINE}"/>')
+    m, _ = s.text(metric, 26, 242, 11.5, "M", SIGNAL)
+    tg, _ = s.text("  ·  ".join(tags), 26, 259, 10, "R", DIM)
+    s.add(m, tg)
+    s.render(f"p-{slug}.svg", title)
+
+
+def viz_orca(s, x, y, w, h):
+    cx, cy = x + 32, y + 30
+    rings = "".join(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{LINE}"/>' for r in (10, 20, 30))
+    s.defs.append(f'<linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{SIGNAL}" stop-opacity="0"/>'
+                  f'<stop offset="1" stop-color="{SIGNAL}" stop-opacity=".55"/></linearGradient>')
+    a = math.radians(50)
+    wedge = (f'<path d="M{cx} {cy}L{cx + 30} {cy}A30 30 0 0 0 {cx + 30 * math.cos(a):.2f} {cy - 30 * math.sin(a):.2f}Z" fill="url(#sweep)"/>'
+             f'<path d="M{cx} {cy}H{cx + 30}" stroke="{SIGNAL}" stroke-width="1.2"/>')
+    s.add(rings, f'<g>{wedge}<animateTransform attributeName="transform" type="rotate" from="360 {cx} {cy}" to="0 {cx} {cy}" dur="3s" repeatCount="indefinite"/></g>')
+    for bx, by, b in ((cx + 14, cy - 17, 0.4), (cx - 21, cy + 8, 1.6), (cx + 8, cy + 22, 2.3)):
+        s.add(f'<circle cx="{bx}" cy="{by}" r="2" fill="{BONE}" opacity="0"><animate attributeName="opacity" values="0;1;0" dur="3s" begin="{b}s" repeatCount="indefinite"/></circle>')
+    labels = ["PLAN", "FIND", "GEO", "RISK", "REPORT"]
+    x0, x1 = x + 96, x + w - 14
+    ny = y + 24
+    s.add(f'<path d="M{x0} {ny}H{x1}" stroke="{LINE}" stroke-width="1.5"/>')
+    dur = 4.0
+    for i, lab in enumerate(labels):
+        nx = x0 + i * (x1 - x0) / 4
+        t0 = i / 5
+        s.add(f'<circle cx="{nx:.1f}" cy="{ny}" r="5" fill="{INK}" stroke="{DIM}" stroke-width="1.5">'
+              f'<animate attributeName="stroke" values="{DIM};{SIGNAL};{DIM}" keyTimes="0;{max(t0, .001):.3f};1" dur="{dur}s" repeatCount="indefinite" calcMode="discrete"/></circle>')
+        t, _ = s.text(lab, nx, ny + 26, 9.5, "M", MUTED, "middle", ls=1)
+        s.add(t)
+    s.add(f'<circle r="3" fill="{SIGNAL}"><animateMotion path="M{x0} {ny}H{x1 + 60}" dur="{dur}s" repeatCount="indefinite"/></circle>')
+
+
+def viz_wdig(s, x, y, w, h):
+    steps = [("PUTAWAY", "ok"), ("MOVED", "gap"), ("PICK", "fail"), ("TRACE", "ok"), ("HUMAN", "ok")]
+    ny = y + 22
+    xs = [x + 18 + i * (w - 36) / 4 for i in range(5)]
+    for i in range(4):
+        if i == 0:
+            s.add(f'<path d="M{xs[0]:.1f} {ny}H{xs[1]:.1f}" stroke="{SIGNAL}" stroke-width="1.5" stroke-dasharray="3 4">'
+                  f'<animate attributeName="stroke-dashoffset" values="14;0" dur=".8s" repeatCount="indefinite"/></path>')
+        else:
+            s.add(f'<path d="M{xs[i]:.1f} {ny}H{xs[i + 1]:.1f}" stroke="{DIM}" stroke-width="1.5"/>')
+    for i, (lab, kind) in enumerate(steps):
+        X = xs[i]
+        if kind == "fail":
+            s.add(f'<circle cx="{X:.1f}" cy="{ny}" r="9" fill="none" stroke="{SIGNAL}"><animate attributeName="r" values="5;13" dur="1.6s" repeatCount="indefinite"/>'
+                  f'<animate attributeName="opacity" values="1;0" dur="1.6s" repeatCount="indefinite"/></circle>')
+            m, _ = s.text("×", X, ny + 4.5, 13, "B", SIGNAL, "middle")
+            s.add(f'<circle cx="{X:.1f}" cy="{ny}" r="7" fill="{INK}" stroke="{SIGNAL}" stroke-width="1.5"/>', m)
+        elif kind == "gap":
+            m, _ = s.text("?", X, ny + 4.5, 12, "B", SIGNAL, "middle")
+            s.add(f'<circle cx="{X:.1f}" cy="{ny}" r="7" fill="{INK}" stroke="{SIGNAL}" stroke-width="1.5" stroke-dasharray="2 2.4"/>', m)
+        else:
+            fill = SIGNAL if lab == "HUMAN" else INK
+            s.add(f'<circle cx="{X:.1f}" cy="{ny}" r="6" fill="{fill}" stroke="{BONE if lab != "HUMAN" else SIGNAL}" stroke-width="1.5"/>')
+        t, _ = s.text(lab, X, ny + 28, 9.5, "M", MUTED, "middle", ls=1)
+        s.add(t)
+    # tracer: a magnifier ring travelling back along the trail from TRACE to PUTAWAY and returning
+    s.add(f'<circle r="11" fill="none" stroke="{BONE}" stroke-opacity=".7"><animateMotion path="M{xs[3]:.1f} {ny}H{xs[0]:.1f}H{xs[3]:.1f}" dur="5s" repeatCount="indefinite" '
+          f'calcMode="spline" keyTimes="0;.5;1" keyPoints="0;.5;1" keySplines=".6 0 .4 1;.6 0 .4 1"/></circle>')
+
+
+def viz_rst5(s, x, y, w, h):
+    # csv rows
+    for i in range(4):
+        s.add(f'<rect x="{x}" y="{y + 6 + i * 11}" width="54" height="6" rx="1" fill="{DIM}" opacity="{0.9 - i * 0.15:.2f}"/>')
+    c, _ = s.text("CSV", x + 27, y + 62, 9.5, "M", MUTED, "middle", ls=1)
+    # kafka log
+    kx = x + 120
+    s.defs.append(f'<clipPath id="log"><rect x="{kx}" y="{y + 12}" width="110" height="18"/></clipPath>')
+    cells = "".join(f'<rect x="{kx + i * 14}" y="{y + 14}" width="11" height="14" rx="1.5" fill="none" stroke="{DIM}"/>' for i in range(10))
+    s.add(f'<g clip-path="url(#log)"><g>{cells}<animateTransform attributeName="transform" type="translate" values="0 0;-14 0" dur=".7s" repeatCount="indefinite"/></g></g>'
+          f'<rect x="{kx - .5}" y="{y + 11.5}" width="111" height="19" rx="3" fill="none" stroke="{LINE}"/>')
+    k, _ = s.text("KAFKA", kx + 55, y + 62, 9.5, "M", MUTED, "middle", ls=1)
+    # graph
+    gx, gy = x + w - 70, y + 24
+    nodes = [(0, 0), (-38, -12), (-30, 18), (22, -16), (34, 10), (8, 26), (-6, -24)]
+    edges = [(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (1, 6), (3, 6), (4, 5), (2, 5)]
+    for j, (a, b) in enumerate(edges):
+        (ax, ay), (bx, by) = nodes[a], nodes[b]
+        L = math.hypot(bx - ax, by - ay)
+        s.add(f'<path d="M{gx + ax} {gy + ay}L{gx + bx} {gy + by}" stroke="{DIM}" stroke-dasharray="{L:.1f}" stroke-dashoffset="{L:.1f}">'
+              f'<animate attributeName="stroke-dashoffset" values="{L:.1f};0;0;{L:.1f}" keyTimes="0;.3;.85;1" dur="6s" begin="{j * 0.25:.2f}s" repeatCount="indefinite"/></path>')
+    for j, (a, b) in enumerate(nodes):
+        r = 4.5 if j == 0 else 3
+        s.add(f'<circle cx="{gx + a}" cy="{gy + b}" r="{r}" fill="{SIGNAL if j == 0 else BONE}"/>')
+    g, _ = s.text("NEO4J", gx, y + 62, 9.5, "M", MUTED, "middle", ls=1)
+    s.add(c, k, g)
+    path = f"M{x + 56} {y + 21}H{kx + 110}L{gx - 4} {gy}"
+    for i in range(4):
+        s.add(f'<rect x="-2.5" y="-2.5" width="5" height="5" fill="{SIGNAL}"><animateMotion path="{path}" dur="2.4s" begin="{i * 0.6}s" repeatCount="indefinite"/></rect>')
+
+
+def viz_inquire(s, x, y, w, h):
+    pairs = [("who are our top 5 customers?", "SELECT name, SUM(total) ... LIMIT 5"),
+             ("revenue by region last quarter", "SELECT region, SUM(amount) ... GROUP BY 1")]
+    T = 10
+    s.defs.append(f'<clipPath id="iq"><rect x="{x}" y="{y - 4}" width="{w}" height="50"/></clipPath>')
+    for p, (q, sql) in enumerate(pairs):
+        a0 = p * 50
+        s.css.append(f"@keyframes ph{p}{{0%,{a0}%{{opacity:0}}{a0 + 2}%,{a0 + 46}%{{opacity:1}}{a0 + 49}%,100%{{opacity:0}}}}"
+                     f".ph{p}{{animation:ph{p} {T}s infinite}}")
+        qm, qw = s.text(q, x + 18, y + 12, 11.5, "R", BONE)
+        sm, sw = s.text(sql, x + 18, y + 40, 11, "M", SIGNAL)
+        cover_q = (f'<rect x="{x + 16}" y="{y}" width="{qw + 14:.0f}" height="17" fill="{INK}" '
+                   f'style="animation:cq{p} {T}s steps({len(q)}) infinite"/>')
+        cover_s = (f'<rect x="{x + 16}" y="{y + 28}" width="{sw + 14:.0f}" height="17" fill="{INK}" '
+                   f'style="animation:cs{p} {T}s steps({len(sql)}) infinite"/>')
+        s.css.append(f"@keyframes cq{p}{{0%,{a0 + 2}%{{transform:translateX(0)}}{a0 + 16}%,100%{{transform:translateX({qw + 14:.0f}px)}}}}"
+                     f"@keyframes cs{p}{{0%,{a0 + 20}%{{transform:translateX(0)}}{a0 + 30}%,100%{{transform:translateX({sw + 14:.0f}px)}}}}")
+        s.add(f'<g class="ph{p}" clip-path="url(#iq)">{qm}{cover_q}{sm}{cover_s}</g>')
+    gt, _ = s.text(">", x, y + 12, 11.5, "B", MUTED)
+    eq, _ = s.text("=", x, y + 40, 11.5, "B", SIGNAL)
+    s.add(gt, eq)
+    badge, bw = s.text("ROLE CHECK ✓  READ-ONLY", x + 18, y + 62, 9.5, "M", BONE, ls=1)
+    s.add(f'<rect x="{x + 12}" y="{y + 50}" width="{bw + 12:.0f}" height="17" rx="3" fill="none" stroke="{DIM}"/>', badge)
+
+
+def viz_telco(s, x, y, w, h):
+    rows = 8
+    ax0, ax1 = x + 40, x + w - 10
+    ref = ax0 + (ax1 - ax0) * 0.62
+    s.add(f'<path d="M{ref:.1f} {y - 2}V{y + 52}" stroke="{DIM}" stroke-dasharray="2 3"/>')
+    spread = [0.62, 0.60, 0.63, 0.61, 0.62, 0.59, 0.615, 0.40]
+    for i, c in enumerate(spread):
+        cy = y + 3 + i * 6.5
+        cx = ax0 + (ax1 - ax0) * c
+        half = 60 if i < 7 else 46
+        col = SIGNAL if i == 7 else BONE
+        s.add(f'<g style="transform-origin:{cx:.1f}px {cy:.1f}px;animation:grow 1.2s {0.3 + i * 0.1:.2f}s cubic-bezier(.16,1,.3,1) both">'
+              f'<path d="M{cx - half:.1f} {cy}H{cx + half:.1f}" stroke="{col}" stroke-opacity="{.55 if i < 7 else .9}" stroke-width="1.5"/></g>'
+              f'<rect x="{cx - 2:.1f}" y="{cy - 2:.1f}" width="4" height="4" fill="{col}"/>')
+    s.css.append("@keyframes grow{from{transform:scaleX(0)}}")
+    lab, _ = s.text("8 MODELS", x, y + 10, 9, "M", MUTED, ls=1)
+    lab2, _ = s.text("BOOTSTRAP CI", x, y + 24, 9, "M", DIM, ls=1)
+    lab3, _ = s.text("ROC-AUC →", ax1, y + 64, 9, "M", DIM, "end", ls=1)
+    mlp, _ = s.text("MLP", ax0 + (ax1 - ax0) * 0.40 - 52, y + 52, 9, "M", SIGNAL, "end")
+    s.add(lab, lab2, lab3, mlp)
+    # highlight band sweeping over overlapping intervals
+    s.add(f'<rect x="{ref - 70:.1f}" y="{y - 4}" width="140" height="54" fill="{BONE}" opacity="0">'
+          f'<animate attributeName="opacity" values="0;0;.06;0" keyTimes="0;.5;.75;1" dur="4s" repeatCount="indefinite"/></rect>')
+
+
+def viz_hospital(s, x, y, w, h):
+    rng = random.Random(3)
+    cols = ["#EDEAE3", "#F3C8A8", "#F8A57A", "#FB8150", SIGNAL]
+    for c in range(5):
+        cx = x + 30 + c * (w - 60) / 4
+        cy = y + 22 + (8 if c % 2 else -4)
+        pts = []
+        for j in range(16):
+            a, r = rng.random() * 6.283, rng.random() ** 0.6 * 17
+            px, py = cx + math.cos(a) * r, cy + math.sin(a) * r * 0.7
+            pts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="1.8" style="animation:j 3s {-rng.random() * 3:.2f}s ease-in-out infinite alternate"/>')
+        s.add(f'<g fill="{cols[c]}" opacity=".9">{"".join(pts)}</g>')
+        s.add(f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="23" ry="17" fill="none" stroke="{DIM}" stroke-dasharray="2 3">'
+              f'<animate attributeName="rx" values="23;25;22;23" dur="2.2s" begin="{c * 0.3:.1f}s" repeatCount="indefinite"/></ellipse>')
+    s.css.append("@keyframes j{from{transform:translate(-1px,0)}to{transform:translate(1px,1px)}}")
+    s.defs.append(f'<linearGradient id="mort"><stop offset="0" stop-color="{BONE}"/><stop offset="1" stop-color="{SIGNAL}"/></linearGradient>')
+    s.add(f'<rect x="{x}" y="{y + 52}" width="{w}" height="3" rx="1.5" fill="url(#mort)"/>')
+    a, _ = s.text("MORTALITY 0.7%", x, y + 66, 9, "M", MUTED, ls=1)
+    b, _ = s.text("71.0%", x + w, y + 66, 9, "M", SIGNAL, "end", ls=1)
+    s.add(a, b)
+
+
+# ── stack ticker ───────────────────────────────────────────────────────
+def ticker():
+    rows = [
+        ["Python", "PyTorch", "scikit-learn", "XGBoost", "LightGBM", "SHAP", "Optuna", "pandas", "NumPy", "SciPy", "LangGraph", "LangChain", "ChromaDB", "Groq"],
+        ["FastAPI", "Pydantic", "PostgreSQL", "Neo4j", "Kafka", "SQLAlchemy", "Alembic", "Docker", "Next.js", "React", "TypeScript", "Streamlit", "Firebase", "Godot"],
+    ]
+    s = SVG(900, 150)
+    panel(s)
+    s.defs.append('<linearGradient id="fade"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".12" stop-color="#fff"/>'
+                  '<stop offset=".88" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+                  '<mask id="m"><rect width="900" height="150" fill="url(#fade)"/></mask>')
+    fs = 15
+    out = []
+    for r, items in enumerate(rows):
+        y = 64 + r * 44
+        parts, cx = [], 0.0
+        for rep in range(2):
+            for it in items:
+                m, w = s.text(it, cx, y, fs, "M", BONE if r == 0 else MUTED)
+                parts.append(m)
+                cx += w + 22
+                parts.append(f'<rect x="{cx - 2:.1f}" y="{y - 7}" width="4" height="4" fill="{SIGNAL}" transform="rotate(45 {cx:.1f} {y - 5})"/>')
+                cx += 22
+            if rep == 0:
+                period = cx
+        d = period / 38
+        direction = "normal" if r == 0 else "reverse"
+        s.css.append(f"@keyframes t{r}{{to{{transform:translateX({-period:.1f}px)}}}}")
+        out.append(f'<g style="animation:t{r} {d:.1f}s linear infinite {direction}">{"".join(parts)}</g>')
+    s.add(f'<g mask="url(#m)">{"".join(out)}</g>')
+    l1, _ = s.text("ML / DATA", 26, 26, 9, "M", DIM, ls=2)
+    l2, _ = s.text("SYSTEMS / PRODUCT", 874, 26, 9, "M", DIM, "end", ls=2)
+    s.add(l1, l2)
+    corners(s, color=LINE)
+    s.render("stack.svg", "Stack: Python, PyTorch, scikit-learn, XGBoost, LangGraph, FastAPI, PostgreSQL, Neo4j, Kafka, Docker, Next.js, React, TypeScript")
+
+
+# ── contact buttons ────────────────────────────────────────────────────
+def button(label, slug):
+    w = 18 + text_width(label + "  ↗", 11.5, "M", 1.6) + 30
+    s = SVG(round(w), 40)
+    s.add(f'<rect x=".5" y=".5" width="{s.w - 1}" height="39" rx="8" fill="{INK}" stroke="{LINE}"/>'
+          f'<circle cx="18" cy="20" r="3" fill="{SIGNAL}"/>')
+    t, _ = s.text(label + "  ↗", 30, 24.2, 11.5, "M", BONE, ls=1.6)
+    s.add(t)
+    s.render(f"btn-{slug}.svg", label)
+
+
+# ── footer ─────────────────────────────────────────────────────────────
+def footer():
+    s = SVG(900, 170)
+    panel(s)
+    s.defs.append(f'<clipPath id="fc"><rect x="1" y="1" width="898" height="168" rx="15"/></clipPath>')
+    P = 180
+    lines = []
+    for i in range(7):
+        amp, yb = 6 + i * 2.2, 70 + i * 11
+        pts = " ".join(f"{-P + xx:.0f},{yb + amp * math.sin((xx / P) * 2 * math.pi + i * 0.55):.1f}" for xx in range(0, 900 + 2 * P + 1, 6))
+        col = SIGNAL if i == 3 else BONE
+        op = 0.7 if i == 3 else 0.08 + i * 0.03
+        lines.append(f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-opacity="{op:.2f}" stroke-width="{1.4 if i == 3 else 1}" '
+                     f'style="animation:fl {5 + i * 0.7:.1f}s linear infinite"/>')
+    s.css.append(f"@keyframes fl{{to{{transform:translateX({P}px)}}}}")
+    s.add(f'<g clip-path="url(#fc)">{"".join(lines)}</g>')
+    a, _ = s.text("ABDUL RAHMAN", 34, 44, 12, "B", BONE, ls=3)
+    b, _ = s.text("AI & DATA ENGINEER · INDIA", 866, 44, 11, "R", MUTED, "end", ls=1.5)
+    s.add(a, b)
+    corners(s, color=LINE)
+    s.render("footer.svg", "Abdul Rahman · AI and data engineer · India")
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    hero()
+    terminal()
+    for idx, label, slug in (("01", "WHOAMI", "about"), ("02", "SELECTED WORK", "work"), ("03", "STACK", "stack"), ("04", "CONTACT", "contact")):
+        header(idx, label, slug)
+    card("01 / AGENTS", "ORCA",
+         ["Multi-agent reasoning layer over marine data from", "INCOIS, CMEMS, NOAA and MarineRegions (SIH, ISRO)."],
+         "530 offline tests · 5 live data sources", ["LangGraph", "FastAPI", "Python"], viz_orca, "orca")
+    card("02 / AGENTS", "Where Did It Go?",
+         ["Agentic investigator for failed warehouse picks. It", "cites evidence and hands risky calls to a person."],
+         "Human-in-the-loop · 5 behaviour eval cases", ["LangGraph", "ChromaDB", "FastAPI", "Next.js"], viz_wdig, "wdig")
+    card("03 / DATA", "CSV → Kafka → Neo4j",
+         ["Streams arbitrary CSVs into a knowledge graph, with", "profiling and a chat that answers from Cypher."],
+         "5.1× ingestion throughput (63 → 323 rows/s)", ["Kafka", "Neo4j", "FastAPI", "Docker"], viz_rst5, "rst5")
+    card("04 / DATA", "Inquire",
+         ["Natural language to SQL with role-based access", "rules enforced before any query runs."],
+         "NL2SQL · RBAC · audit logs", ["FastAPI", "PostgreSQL", "React", "SQLAlchemy"], viz_inquire, "inquire")
+    card("05 / ML", "Telco Churn",
+         ["8 models, from logistic regression to an", "FT-Transformer, compared with CIs and DeLong tests."],
+         "ΔAUC 0.004 vs SE 0.013: the ceiling is the data", ["XGBoost", "FT-Transformer", "FastAPI", "React"], viz_telco, "telco")
+    card("06 / ML", "Hospital Analytics",
+         ["Patient segmentation and resource analytics on", "14,399 admissions, validated in PostgreSQL."],
+         "5 segments · bootstrap ARI 0.977", ["PostgreSQL", "K-Means", "SQL", "pandas"], viz_hospital, "hospital")
+    ticker()
+    for label, slug in (("LINKEDIN", "linkedin"), ("EMAIL", "email"), ("PORTFOLIO", "portfolio"), ("DISCORD", "discord")):
+        button(label, slug)
+    footer()
