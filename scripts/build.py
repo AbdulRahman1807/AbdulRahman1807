@@ -17,22 +17,38 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets"
 FONT_DIR = Path.home() / "Library" / "Fonts"
 
-SIGNAL = "#FF5A1F"
-# INK is the page background (GitHub's own), used only to knock out shapes behind others.
+# Base palettes per GitHub theme. INK is the page background (GitHub's own), used only to
+# knock out shapes behind others.
 THEMES = {
     "dark": dict(INK="#0D1117", LINE="#30363D", BONE="#EDEAE3", MUTED="#8C8C94", DIM="#5A5F69",
-                 PORTRAIT=["#4A4741", "#7C776F", "#B5B0A6", "#EDEAE3"], HUE=("#EDEAE3", "#F3C8A8", "#F8A57A", "#FB8150")),
+                 PORTRAIT=["#4A4741", "#7C776F", "#B5B0A6", "#EDEAE3"]),
     "light": dict(INK="#FFFFFF", LINE="#D1D9E0", BONE="#1F2328", MUTED="#59636E", DIM="#8C959F",
-                  PORTRAIT=["#C4BFB6", "#8F8A81", "#57534D", "#1F2328"], HUE=("#1F2328", "#B5542A", "#D9541F", "#F0561E")),
+                  PORTRAIT=["#C4BFB6", "#8F8A81", "#57534D", "#1F2328"]),
 }
+# Accent schemes override the base palette per theme. HUE is the ramp used in the hospital card.
+ACCENTS = {
+    "orange": {
+        "dark": dict(SIGNAL="#FF5A1F", HUE=("#EDEAE3", "#F3C8A8", "#F8A57A", "#FB8150")),
+        "light": dict(SIGNAL="#FF5A1F", HUE=("#1F2328", "#B5542A", "#D9541F", "#F0561E")),
+    },
+    "chartreuse": {
+        "dark": dict(SIGNAL="#D4FF00", BONE="#EDEDE8", MUTED="#8E8E8A", DIM="#5C5C58",
+                     PORTRAIT=["#464644", "#787874", "#B4B4AE", "#EDEDE8"],
+                     HUE=("#EDEDE8", "#E4F5A8", "#DCFA6A", "#D8FD33")),
+        "light": dict(SIGNAL="#86AD00", PORTRAIT=["#C2C2BC", "#8C8C86", "#545450", "#1F2328"],
+                      HUE=("#1F2328", "#4F6600", "#6C8C00", "#7DA100")),
+    },
+}
+ACCENT = "chartreuse"
 THEME = "dark"
 
 
-def set_theme(name):
-    global THEME, INK, LINE, BONE, MUTED, DIM, PORTRAIT, HUE
-    THEME = name
-    t = THEMES[name]
-    INK, LINE, BONE, MUTED, DIM, PORTRAIT, HUE = t["INK"], t["LINE"], t["BONE"], t["MUTED"], t["DIM"], t["PORTRAIT"], t["HUE"]
+def set_theme(name, accent=None):
+    global THEME, ACCENT, INK, LINE, BONE, MUTED, DIM, PORTRAIT, HUE, SIGNAL
+    THEME, ACCENT = name, accent or ACCENT
+    t = {**THEMES[name], **ACCENTS[ACCENT][name]}
+    INK, LINE, BONE, MUTED, DIM = t["INK"], t["LINE"], t["BONE"], t["MUTED"], t["DIM"]
+    PORTRAIT, HUE, SIGNAL = t["PORTRAIT"], t["HUE"], t["SIGNAL"]
 
 
 set_theme("dark")
@@ -646,10 +662,16 @@ def build_all():
 
 
 if __name__ == "__main__":
-    OUT.mkdir(exist_ok=True)
+    import sys
+    # usage: build.py [accent] [out_dir]
+    if len(sys.argv) > 1:
+        ACCENT = sys.argv[1]
+    if len(sys.argv) > 2:
+        OUT = Path(sys.argv[2])
+    OUT.mkdir(parents=True, exist_ok=True)
     for old in OUT.glob("*.svg"):
         old.unlink()
     for name in THEMES:
-        set_theme(name)
+        set_theme(name, ACCENT)
         random.seed(7)
         build_all()
