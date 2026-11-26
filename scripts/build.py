@@ -17,9 +17,25 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets"
 FONT_DIR = Path.home() / "Library" / "Fonts"
 
-INK, LINE, BONE, MUTED, DIM, SIGNAL = "#0B0B0D", "#24242A", "#EDEAE3", "#8C8C94", "#4A4A53", "#FF5A1F"
-LIGHT = {"fg": "#1F2328", "muted": "#59636E", "line": "#D1D9E0"}
-DARK = {"fg": BONE, "muted": MUTED, "line": "#30363D"}
+SIGNAL = "#FF5A1F"
+# INK is the page background (GitHub's own), used only to knock out shapes behind others.
+THEMES = {
+    "dark": dict(INK="#0D1117", LINE="#30363D", BONE="#EDEAE3", MUTED="#8C8C94", DIM="#5A5F69",
+                 PORTRAIT=["#4A4741", "#7C776F", "#B5B0A6", "#EDEAE3"], HUE=("#EDEAE3", "#F3C8A8", "#F8A57A", "#FB8150")),
+    "light": dict(INK="#FFFFFF", LINE="#D1D9E0", BONE="#1F2328", MUTED="#59636E", DIM="#8C959F",
+                  PORTRAIT=["#C4BFB6", "#8F8A81", "#57534D", "#1F2328"], HUE=("#1F2328", "#B5542A", "#D9541F", "#F0561E")),
+}
+THEME = "dark"
+
+
+def set_theme(name):
+    global THEME, INK, LINE, BONE, MUTED, DIM, PORTRAIT, HUE
+    THEME = name
+    t = THEMES[name]
+    INK, LINE, BONE, MUTED, DIM, PORTRAIT, HUE = t["INK"], t["LINE"], t["BONE"], t["MUTED"], t["DIM"], t["PORTRAIT"], t["HUE"]
+
+
+set_theme("dark")
 
 random.seed(7)
 
@@ -69,9 +85,10 @@ class SVG:
             self.glyphs[gid] = F.d(ch)
         return gid
 
-    def text(self, s, x, y, size, face="R", fill=BONE, anchor="start", ls=0.0, attrs="", wrap=None):
+    def text(self, s, x, y, size, face="R", fill=None, anchor="start", ls=0.0, attrs="", wrap=None):
         """Returns (markup, width). `wrap(i, ch, use_markup, char_x)` can wrap each glyph."""
         F = FACES[face]
+        fill = fill or BONE
         k = size / F.upm
         w = text_width(s, size, face, ls)
         x -= {"start": 0, "middle": w / 2, "end": w}[anchor]
@@ -95,19 +112,22 @@ class SVG:
             f"<title>{label}</title><style>{css}</style>"
             f'<defs>{glyphs}{"".join(self.defs)}</defs>{"".join(self.body)}</svg>'
         )
+        name = name.replace(".svg", f"-{THEME}.svg")
         (OUT / name).write_text(svg)
         print(f"{name:28s} {len(svg) / 1024:6.1f} KB")
 
 
-def panel(s, rx=16):
-    s.add(f'<rect x=".5" y=".5" width="{s.w - 1}" height="{s.h - 1}" rx="{rx}" fill="{INK}" stroke="{LINE}"/>')
+def panel(s, rx=12):
+    """Hairline outline on a transparent background, like GitHub's own cards."""
+    s.add(f'<rect x=".5" y=".5" width="{s.w - 1}" height="{s.h - 1}" rx="{rx}" fill="none" stroke="{LINE}"/>')
 
 
-def corners(s, m=14, L=10, color=DIM):
-    w, h = s.w, s.h
-    p = [f"M{m} {m + L}V{m}H{m + L}", f"M{w - m - L} {m}H{w - m}V{m + L}",
-         f"M{m} {h - m - L}V{h - m}H{m + L}", f"M{w - m - L} {h - m}H{w - m}V{h - m - L}"]
-    s.add(f'<path d="{" ".join(p)}" fill="none" stroke="{color}" stroke-width="1.2"/>')
+def edge_fade(s, mid="m", w=None, h=None, inset=0.1):
+    """Mask that fades content out at the left and right edges."""
+    w, h = w or s.w, h or s.h
+    s.defs.append(f'<linearGradient id="{mid}g"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="{inset}" stop-color="#fff"/>'
+                  f'<stop offset="{1 - inset}" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+                  f'<mask id="{mid}"><rect width="{w}" height="{h}" fill="url(#{mid}g)"/></mask>')
 
 
 # ── hero ───────────────────────────────────────────────────────────────
@@ -147,14 +167,14 @@ def mask_spans(w, h):
 def hero():
     s = SVG(900, 620)
     W, H = s.w, s.h
-    panel(s, 18)
-    s.defs.append(f'<clipPath id="hc"><rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="17"/></clipPath>'
+    s.defs.append(f'<radialGradient id="gfade" cx="450" cy="330" r="430" gradientUnits="userSpaceOnUse"><stop offset=".3" stop-color="#fff"/>'
+                  f'<stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="gm"><rect width="{W}" height="{H}" fill="url(#gfade)"/></mask>'
                   f'<radialGradient id="halo" cx="450" cy="380" r="330" gradientUnits="userSpaceOnUse">'
                   f'<stop offset="0" stop-color="{SIGNAL}" stop-opacity=".22"/><stop offset=".55" stop-color="{SIGNAL}" stop-opacity=".06"/>'
                   f'<stop offset="1" stop-color="{SIGNAL}" stop-opacity="0"/></radialGradient>'
                   f'<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="{LINE}" stroke-width=".6"/></pattern>')
-    s.add('<g clip-path="url(#hc)">',
-          f'<rect width="{W}" height="{H}" fill="url(#grid)" opacity=".55"/>',
+    s.add('<g>',
+          f'<rect width="{W}" height="{H}" fill="url(#grid)" opacity=".7" mask="url(#gm)"/>',
           f'<rect width="{W}" height="{H}" fill="url(#halo)"><animate attributeName="opacity" values=".7;1;.7" dur="5s" repeatCount="indefinite"/></rect>')
 
     # giant type, behind the portrait
@@ -192,7 +212,7 @@ def hero():
     for i, ch in enumerate(ramp):
         s.defs.append(f'<path id="a{i}" transform="scale({kk:.5f} {-kk:.5f})" d="{R.d(ch)}"/>')
     v, inside = ascii_portrait(cols, rows)
-    tiers = [("#4A4741", 0.0), ("#7C776F", 0.3), ("#B5B0A6", 0.52), (BONE, 0.74), (SIGNAL, 9)]
+    tiers = list(zip(PORTRAIT, (0.0, 0.3, 0.52, 0.74))) + [(SIGNAL, 9)]
     for t, (col, _) in enumerate(tiers):
         s.defs.append(f'<linearGradient id="sc{t}" gradientUnits="userSpaceOnUse" x1="0" y1="-160" x2="0" y2="-40">'
                       f'<stop offset="0" stop-color="{col}"/><stop offset=".5" stop-color="{SIGNAL}"/><stop offset="1" stop-color="{col}"/>'
@@ -274,13 +294,13 @@ def hero():
     tr, _ = s.text("INDIA · 2026", W - 40, 48, 11, "M", MUTED, "end", ls=2)
     s.add(f'<g class="hud">{tl}{tm}{tr}<path d="M40 62.5H{W - 40}" stroke="{LINE}"/></g>')
     s.add("</g>")
-    corners(s, color=LINE)
     s.render("hero.svg", "Abdul Rahman — AI and data engineer")
 
 
 # ── section headers (light + dark) ─────────────────────────────────────
 def header(idx, label, slug):
-    for theme, pal in (("dark", DARK), ("light", LIGHT)):
+    pal = {"fg": BONE, "line": LINE}
+    if True:
         s = SVG(900, 64)
         s.css.append("@keyframes draw{from{transform:scaleX(0)}}.ln{transform-origin:0 0;animation:draw 1.4s cubic-bezier(.16,1,.3,1) .2s both}"
                      "@keyframes rise{from{opacity:0;transform:translateY(10px)}}")
@@ -291,7 +311,7 @@ def header(idx, label, slug):
         s.add(num, lab,
               f'<rect class="ln" x="{lx:.1f}" y="35" width="{898 - lx:.1f}" height="1" fill="{pal["line"]}"/>',
               f'<rect x="{lx:.1f}" y="33" width="5" height="5" fill="{SIGNAL}"><animate attributeName="x" values="{lx:.1f};{892:.1f};{lx:.1f}" dur="9s" repeatCount="indefinite" calcMode="spline" keySplines=".6 0 .4 1;.6 0 .4 1"/></rect>')
-        s.render(f"h-{slug}-{theme}.svg", f"{idx} {label}")
+        s.render(f"h-{slug}.svg", f"{idx} {label}")
 
 
 # ── terminal intro ─────────────────────────────────────────────────────
@@ -307,7 +327,7 @@ def terminal():
     ]
     s = SVG(900, 290)
     panel(s)
-    s.add(f'<path d="M1 46H899" stroke="{LINE}"/>')
+    s.add(f'<path d="M1 46.5H899" stroke="{LINE}"/>')
     for i, c in enumerate((DIM, DIM, SIGNAL)):
         s.add(f'<circle cx="{28 + i * 18}" cy="23.5" r="5" fill="{c}"/>')
     t, _ = s.text("zsh — ~/abdulrahman1807", 450, 28, 11.5, "R", DIM, "middle")
@@ -348,7 +368,6 @@ def terminal():
                   f'<set attributeName="opacity" to="1" begin="{start:.2f}s" dur="{end - start + 0.35:.2f}s"/></rect>')
         clock = end + (0.45 if typed else 0.18)
     s.css.append("@keyframes blink{50%{opacity:0}}")
-    corners(s, color=LINE)
     s.render("terminal.svg", "whoami: Abdul Rahman, AI and data engineer")
 
 
@@ -512,7 +531,7 @@ def viz_telco(s, x, y, w, h):
 
 def viz_hospital(s, x, y, w, h):
     rng = random.Random(3)
-    cols = ["#EDEAE3", "#F3C8A8", "#F8A57A", "#FB8150", SIGNAL]
+    cols = list(HUE) + [SIGNAL]
     for c in range(5):
         cx = x + 30 + c * (w - 60) / 4
         cy = y + 22 + (8 if c % 2 else -4)
@@ -539,10 +558,7 @@ def ticker():
         ["FastAPI", "Pydantic", "PostgreSQL", "Neo4j", "Kafka", "SQLAlchemy", "Alembic", "Docker", "Next.js", "React", "TypeScript", "Streamlit", "Firebase", "Godot"],
     ]
     s = SVG(900, 150)
-    panel(s)
-    s.defs.append('<linearGradient id="fade"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".12" stop-color="#fff"/>'
-                  '<stop offset=".88" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-                  '<mask id="m"><rect width="900" height="150" fill="url(#fade)"/></mask>')
+    edge_fade(s, "m", inset=0.14)
     fs = 15
     out = []
     for r, items in enumerate(rows):
@@ -562,10 +578,9 @@ def ticker():
         s.css.append(f"@keyframes t{r}{{to{{transform:translateX({-period:.1f}px)}}}}")
         out.append(f'<g style="animation:t{r} {d:.1f}s linear infinite {direction}">{"".join(parts)}</g>')
     s.add(f'<g mask="url(#m)">{"".join(out)}</g>')
-    l1, _ = s.text("ML / DATA", 26, 26, 9, "M", DIM, ls=2)
-    l2, _ = s.text("SYSTEMS / PRODUCT", 874, 26, 9, "M", DIM, "end", ls=2)
+    l1, _ = s.text("ML / DATA", 2, 26, 9, "M", DIM, ls=2)
+    l2, _ = s.text("SYSTEMS / PRODUCT", 898, 26, 9, "M", DIM, "end", ls=2)
     s.add(l1, l2)
-    corners(s, color=LINE)
     s.render("stack.svg", "Stack: Python, PyTorch, scikit-learn, XGBoost, LangGraph, FastAPI, PostgreSQL, Neo4j, Kafka, Docker, Next.js, React, TypeScript")
 
 
@@ -573,7 +588,7 @@ def ticker():
 def button(label, slug):
     w = 18 + text_width(label + "  ↗", 11.5, "M", 1.6) + 30
     s = SVG(round(w), 40)
-    s.add(f'<rect x=".5" y=".5" width="{s.w - 1}" height="39" rx="8" fill="{INK}" stroke="{LINE}"/>'
+    s.add(f'<rect x=".5" y=".5" width="{s.w - 1}" height="39" rx="8" fill="none" stroke="{LINE}"/>'
           f'<circle cx="18" cy="20" r="3" fill="{SIGNAL}"/>')
     t, _ = s.text(label + "  ↗", 30, 24.2, 11.5, "M", BONE, ls=1.6)
     s.add(t)
@@ -583,8 +598,7 @@ def button(label, slug):
 # ── footer ─────────────────────────────────────────────────────────────
 def footer():
     s = SVG(900, 170)
-    panel(s)
-    s.defs.append(f'<clipPath id="fc"><rect x="1" y="1" width="898" height="168" rx="15"/></clipPath>')
+    edge_fade(s, "fc", inset=0.18)
     P = 180
     lines = []
     for i in range(7):
@@ -595,16 +609,14 @@ def footer():
         lines.append(f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-opacity="{op:.2f}" stroke-width="{1.4 if i == 3 else 1}" '
                      f'style="animation:fl {5 + i * 0.7:.1f}s linear infinite"/>')
     s.css.append(f"@keyframes fl{{to{{transform:translateX({P}px)}}}}")
-    s.add(f'<g clip-path="url(#fc)">{"".join(lines)}</g>')
-    a, _ = s.text("ABDUL RAHMAN", 34, 44, 12, "B", BONE, ls=3)
-    b, _ = s.text("AI & DATA ENGINEER · INDIA", 866, 44, 11, "R", MUTED, "end", ls=1.5)
+    s.add(f'<g mask="url(#fc)">{"".join(lines)}</g>')
+    a, _ = s.text("ABDUL RAHMAN", 2, 44, 12, "B", BONE, ls=3)
+    b, _ = s.text("AI & DATA ENGINEER · INDIA", 898, 44, 11, "R", MUTED, "end", ls=1.5)
     s.add(a, b)
-    corners(s, color=LINE)
     s.render("footer.svg", "Abdul Rahman · AI and data engineer · India")
 
 
-if __name__ == "__main__":
-    OUT.mkdir(exist_ok=True)
+def build_all():
     hero()
     terminal()
     for idx, label, slug in (("01", "WHOAMI", "about"), ("02", "SELECTED WORK", "work"), ("03", "STACK", "stack"), ("04", "CONTACT", "contact")):
@@ -631,3 +643,13 @@ if __name__ == "__main__":
     for label, slug in (("LINKEDIN", "linkedin"), ("EMAIL", "email"), ("PORTFOLIO", "portfolio"), ("DISCORD", "discord")):
         button(label, slug)
     footer()
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    for old in OUT.glob("*.svg"):
+        old.unlink()
+    for name in THEMES:
+        set_theme(name)
+        random.seed(7)
+        build_all()
