@@ -29,11 +29,11 @@
   <a href="https://github.com/AbdulRahman1807/hospital-analytics"><img src="assets/p-hospital.svg" width="49%" alt="Hospital Analytics — patient segmentation on 14,399 admissions"></a>
 </p>
 
-<sub>
+<p align="center">
 
 **Also:** [`DS2`](https://github.com/AbdulRahman1807/DS2) supply-chain bottleneck prediction &nbsp;·&nbsp; [`flowstate`](https://github.com/AbdulRahman1807/flowstate) momentum racing game in Godot &nbsp;·&nbsp; [`SyntaxLab`](https://github.com/AbdulRahman1807/SyntaxLab) live DBMS classroom tool &nbsp;·&nbsp; [`buzzcode`](https://github.com/AbdulRahman1807/buzzcode) real-time contest buzzer
 
-</sub>
+</p>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/h-stack-light.svg">
