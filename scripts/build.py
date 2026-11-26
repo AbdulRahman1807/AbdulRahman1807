@@ -111,129 +111,170 @@ def corners(s, m=14, L=10, color=DIM):
 
 
 # ── hero ───────────────────────────────────────────────────────────────
+def ascii_portrait(cols, rows):
+    """Returns a rows×cols grid of (ramp_index or None) from the avatar and its subject mask."""
+    from PIL import Image, ImageFilter, ImageOps
+    import numpy as np
+    src = ROOT / "scripts" / "src"
+    img = Image.open(src / "pfp.png").convert("L").filter(ImageFilter.UnsharpMask(3, 160, 2))
+    img = ImageOps.autocontrast(img, cutoff=1)
+    lum = np.asarray(img.resize((cols, rows), Image.BOX), dtype=float) / 255
+    mask = np.asarray(Image.open(src / "pfp-mask.png").convert("L").resize((cols, rows), Image.BOX), dtype=float) / 255
+    inside = mask > 0.5
+    lo, hi = np.percentile(lum[inside], [3, 99])
+    v = np.clip((lum - lo) / (hi - lo), 0, 1) ** 1.25
+    return v, inside
+
+
+def mask_spans(w, h):
+    """Row spans of the subject mask sampled on a w×h grid."""
+    from PIL import Image
+    import numpy as np
+    m = np.asarray(Image.open(ROOT / "scripts" / "src" / "pfp-mask.png").convert("L").resize((w, h), Image.BILINEAR)) > 127
+    out = []
+    for r in range(h):
+        c = 0
+        while c < w:
+            if m[r, c]:
+                c0 = c
+                while c < w and m[r, c]:
+                    c += 1
+                out.append((r, c0, c))
+            c += 1
+    return out
+
+
 def hero():
-    s = SVG(900, 470)
+    s = SVG(900, 620)
     W, H = s.w, s.h
     panel(s, 18)
-    s.defs.append(
-        f'<linearGradient id="sw" gradientUnits="userSpaceOnUse" x1="-400" y1="0" x2="-100" y2="0">'
-        f'<stop offset="0" stop-color="{BONE}"/><stop offset=".5" stop-color="{SIGNAL}"/><stop offset="1" stop-color="{BONE}"/>'
-        f'<animate attributeName="x1" values="-400;1000" dur="6s" repeatCount="indefinite"/>'
-        f'<animate attributeName="x2" values="-100;1300" dur="6s" repeatCount="indefinite"/></linearGradient>'
-        f'<radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="450" cy="330" r="460" gradientTransform="translate(0 330) scale(1 .45) translate(0 -330)"><stop offset="0" stop-color="{SIGNAL}" stop-opacity=".16"/>'
-        f'<stop offset="1" stop-color="{SIGNAL}" stop-opacity="0"/></radialGradient>'
-        f'<clipPath id="hc"><rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="17"/></clipPath>'
-    )
-    # faint dot grid
-    s.defs.append(f'<pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">'
-                  f'<circle cx="1" cy="1" r=".8" fill="{DIM}" fill-opacity=".35"/></pattern>')
-    s.add(f'<g clip-path="url(#hc)"><rect width="{W}" height="300" fill="url(#grid)"/>'
-          f'<rect width="{W}" height="{H}" fill="url(#glow)"/>')
+    s.defs.append(f'<clipPath id="hc"><rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="17"/></clipPath>'
+                  f'<radialGradient id="halo" cx="450" cy="380" r="330" gradientUnits="userSpaceOnUse">'
+                  f'<stop offset="0" stop-color="{SIGNAL}" stop-opacity=".22"/><stop offset=".55" stop-color="{SIGNAL}" stop-opacity=".06"/>'
+                  f'<stop offset="1" stop-color="{SIGNAL}" stop-opacity="0"/></radialGradient>'
+                  f'<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="{LINE}" stroke-width=".6"/></pattern>')
+    s.add('<g clip-path="url(#hc)">',
+          f'<rect width="{W}" height="{H}" fill="url(#grid)" opacity=".55"/>',
+          f'<rect width="{W}" height="{H}" fill="url(#halo)"><animate attributeName="opacity" values=".7;1;.7" dur="5s" repeatCount="indefinite"/></rect>')
 
-    # perspective wave field
-    rows, dur = 15, 2.4
-    field, starts = [], []
-    for r in range(rows):
-        t = r / (rows - 1)
-        y0 = 305 + (t ** 1.6) * 150
-        sp = 12 + t * 15
-        n = int(1060 / sp) + 1
-        amp = 2 + t * 12
-        s.css.append(f"@keyframes w{r}{{from{{transform:translateY({-amp:.1f}px)}}to{{transform:translateY({amp:.1f}px)}}}}"
-                     f".w{r}{{animation:w{r} {dur}s ease-in-out infinite alternate}}")
-        dots = []
-        for c in range(n):
-            x = 450 + (c - (n - 1) / 2) * sp
-            if not -10 < x < W + 10:
-                continue
-            delay = -(((x / W) * 2.6 + t * 1.8) % (2 * dur))
-            dots.append(f'<circle cx="{x:.1f}" cy="{y0:.1f}" r="{0.6 + t * 1.25:.2f}" style="animation-delay:{delay:.2f}s"/>')
-            starts.append((x, y0))
-        field.append(f'<g class="w{r}" fill-opacity="{0.16 + t * 0.62:.2f}">{"".join(dots)}</g>')
-    s.add(f'<g fill="url(#sw)">{"".join(field)}</g>')
-
-    # name: dot-matrix assembles from the field, then resolves into solid glyphs
-    name, F = "ABDUL RAHMAN", FACES["B"]
-    size = 740 / (len(name) * F.adv("A") / F.upm)
+    # giant type, behind the portrait
+    size = 218
+    F = FACES["B"]
     k = size / F.upm
-    adv = F.adv("A") * k
-    base, x0 = 212, 450 - len(name) * adv / 2
-    top = base - F.cap * k
-    step = 4.4
-    dots = []
-    gy = top - 2
-    while gy < base + 2:
-        gx = x0
-        while gx < x0 + len(name) * adv:
-            i = int((gx - x0) // adv)
-            ch = name[i]
-            if ch != " " and F.inside(ch, (gx - (x0 + i * adv)) / k, (base - gy) / k):
-                sx, sy = random.choice(starts)
-                d = 0.15 + (gx - x0) / 740 * 0.9 + random.random() * 0.45
-                dots.append(f'<circle cx="{gx:.1f}" cy="{gy:.1f}" r="1.45" '
-                            f'style="--x:{sx - gx:.0f}px;--y:{sy - gy:.0f}px;animation-delay:{d:.2f}s"/>')
-            gx += step
-        gy += step
-    s.css.append("@keyframes fly{from{transform:translate(var(--x),var(--y));opacity:0}25%{opacity:1}}"
-                 ".nd circle{animation:fly 1.7s cubic-bezier(.16,1,.3,1) both}")
-    wipe_start, wipe_dur, x1 = 2.55, 0.9, x0 + len(name) * adv
-    tot = wipe_start + wipe_dur
-    kt = f"0;{wipe_start / tot:.3f};1"
-    s.defs.append(
-        f'<clipPath id="solid"><rect x="{x0 - 10:.1f}" y="{top - 20:.1f}" height="{size:.1f}" width="0">'
-        f'<animate attributeName="width" values="0;0;{x1 - x0 + 20:.1f}" keyTimes="{kt}" dur="{tot}s" fill="freeze"/></rect></clipPath>'
-        f'<clipPath id="dotc"><rect x="0" y="0" height="{H}" width="{W}">'
-        f'<animate attributeName="x" values="0;{x0 - 10:.1f};{x1 + 10:.1f}" keyTimes="{kt}" dur="{tot}s" fill="freeze"/></rect></clipPath>'
-        f'<clipPath id="scan"><rect x="-80" y="{top - 20:.1f}" width="46" height="{size:.1f}">'
-        f'<animate attributeName="x" values="{x0 - 80:.0f};{x1 + 40:.0f};{x1 + 40:.0f}" keyTimes="0;.18;1" dur="7s" begin="4.2s" repeatCount="indefinite"/></rect></clipPath>'
-    )
-    s.add(f'<g class="nd" fill="{BONE}" clip-path="url(#dotc)">{"".join(dots)}</g>')
-    solid, _ = s.text(name, 450, base, size, "B", BONE, "middle")
-    scan, _ = s.text(name, 450, base, size, "B", SIGNAL, "middle")
-    s.add(f'<g clip-path="url(#solid)">{solid}</g><g clip-path="url(#scan)">{scan}</g>')
-    # wipe edge
-    s.add(f'<rect x="{x0 - 10:.1f}" y="{top - 14:.1f}" width="2" height="{size * 0.82:.1f}" fill="{SIGNAL}" opacity="0">'
-          f'<animate attributeName="x" values="{x0 - 10:.1f};{x0 - 10:.1f};{x1 + 10:.1f}" keyTimes="{kt}" dur="{tot}s" fill="freeze"/>'
-          f'<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;{wipe_start / tot:.3f};{(wipe_start + .05) / tot:.3f};.97;1" dur="{tot}s" fill="freeze"/></rect>')
+    lines = [("ABDUL", 40, 258, "start", BONE, "dA"), ("RAHMAN", W - 40, 470, "end", SIGNAL, "dB")]
+    s.css.append("@keyframes rise{from{transform:translateY(240px)}}"
+                 "@keyframes dA{50%{transform:translateX(-10px)}}@keyframes dB{50%{transform:translateX(10px)}}"
+                 ".dA{animation:dA 9s ease-in-out infinite}.dB{animation:dB 9s ease-in-out infinite}")
+    back, front = [], []
+    for li, (word, x, base, anchor, col, drift) in enumerate(lines):
+        top = base - F.cap * k
+        s.defs.append(f'<clipPath id="ln{li}"><rect x="0" y="{top - 6:.0f}" width="{W}" height="{base - top + 12:.0f}"/></clipPath>')
 
-    # eyebrow + rotating line
-    s.css.append("@keyframes up{from{opacity:0;transform:translateY(8px)}}"
-                 ".in1{animation:up .8s 3.1s cubic-bezier(.16,1,.3,1) both}.in2{animation:up .8s 3.35s cubic-bezier(.16,1,.3,1) both}"
-                 ".in0{animation:up .8s .2s cubic-bezier(.16,1,.3,1) both}")
-    eb, ew = s.text("AI & DATA ENGINEER", 450 + 9, 112, 12.5, "M", MUTED, "middle", ls=3.2)
-    s.add(f'<g class="in0"><circle cx="{450 - ew / 2 - 5:.1f}" cy="107.6" r="3.2" fill="{SIGNAL}">'
-          f'<animate attributeName="opacity" values="1;.25;1" dur="1.6s" repeatCount="indefinite"/></circle>{eb}</g>')
+        def wrap(i, ch, u, cx, li=li):
+            return f'<g style="animation:rise 1.1s {0.15 + li * 0.25 + i * 0.07:.2f}s cubic-bezier(.16,1,.3,1) both">{u}</g>'
 
-    words = ["agentic systems", "streaming data pipelines", "applied machine learning", "honest model evaluation"]
-    fs, lh = 17, 26
-    prefix = "I build "
-    pw = text_width(prefix, fs, "R")
-    longest = max(text_width(w, fs, "M") for w in words)
-    lx = 450 - (pw + longest) / 2
-    ly = 262
-    pre, _ = s.text(prefix, lx, ly, fs, "R", MUTED)
-    stack = []
-    for i, w in enumerate(words + words[:1]):
-        m, ww = s.text(w, lx + pw, ly + i * lh, fs, "M", BONE)
-        stack.append(m + f'<rect x="{lx + pw + ww + 4:.1f}" y="{ly + i * lh - 13:.1f}" width="9" height="16" fill="{SIGNAL}" class="cur"/>')
-    n = len(words)
-    frames = []
-    for i in range(n + 1):
-        p0 = i / n * 100
-        frames.append(f"{p0:.2f}%{{transform:translateY({-i * lh}px)}}")
-        if i < n:
-            frames.append(f"{p0 + 100 / n - 4:.2f}%{{transform:translateY({-i * lh}px)}}")
-    s.css.append("@keyframes roll{" + "".join(frames) + "}.roll{animation:roll 11s cubic-bezier(.7,0,.2,1) 3.6s infinite}"
-                 "@keyframes blink{50%{opacity:0}}.cur{animation:blink 1s steps(1) infinite}")
-    s.defs.append(f'<clipPath id="slot"><rect x="0" y="{ly - 19}" width="{W}" height="{lh}"/></clipPath>')
-    s.add(f'<g class="in2">{pre}<g clip-path="url(#slot)"><g class="roll">{"".join(stack)}</g></g></g>')
+        m, _ = s.text(word, x, base, size, "B", col, anchor, wrap=wrap)
+        back.append(f'<g clip-path="url(#ln{li})"><g class="{drift}">{m}</g></g>')
+        o, _ = s.text(word, x, base, size, "B", "none", anchor, wrap=wrap,
+                      attrs=f' stroke="{col}" stroke-opacity=".6" stroke-width="{1.2 / k:.1f}"')
+        front.append(f'<g clip-path="url(#ln{li})"><g class="{drift}">{o}</g></g>')
+    s.add(*back)
+
+    # ascii portrait
+    cols, rows = 100, 59
+    fs = 9.0
+    R = FACES["R"]
+    cw, lh = R.adv("a") * fs / R.upm, 9.4
+    pw, ph = cols * cw, rows * lh
+    px, py = 450 - pw / 2, H - ph + 6
+    ramp = ".:-=+*#%@"
+    kk = fs / R.upm
+    for i, ch in enumerate(ramp):
+        s.defs.append(f'<path id="a{i}" transform="scale({kk:.5f} {-kk:.5f})" d="{R.d(ch)}"/>')
+    v, inside = ascii_portrait(cols, rows)
+    tiers = [("#4A4741", 0.0), ("#7C776F", 0.3), ("#B5B0A6", 0.52), (BONE, 0.74), (SIGNAL, 9)]
+    for t, (col, _) in enumerate(tiers):
+        s.defs.append(f'<linearGradient id="sc{t}" gradientUnits="userSpaceOnUse" x1="0" y1="-160" x2="0" y2="-40">'
+                      f'<stop offset="0" stop-color="{col}"/><stop offset=".5" stop-color="{SIGNAL}"/><stop offset="1" stop-color="{col}"/>'
+                      f'<animate attributeName="y1" values="{py - 160:.0f};{H + 40};{H + 40}" keyTimes="0;.55;1" dur="6s" begin="3s" repeatCount="indefinite"/>'
+                      f'<animate attributeName="y2" values="{py - 40:.0f};{H + 160};{H + 160}" keyTimes="0;.55;1" dur="6s" begin="3s" repeatCount="indefinite"/></linearGradient>')
+    s.defs.append(f'<linearGradient id="fadeG" x1="0" y1="0" x2="0" y2="1"><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+                  f'<mask id="pfade"><rect x="0" y="{py:.0f}" width="{W}" height="{H - py:.0f}" fill="url(#fadeG)"/></mask>')
+    s.css.append("@keyframes rv{from{opacity:0;transform:translateX(var(--j))}}"
+                 "@keyframes nz{0%{opacity:0}15%{opacity:1}100%{opacity:0}}"
+                 ".rv{animation:rv .55s cubic-bezier(.16,1,.3,1) both}.nz{opacity:0;animation:nz .7s linear both}"
+                 "@keyframes float{50%{transform:translateY(-5px)}}.fl{animation:float 6s ease-in-out 2.6s infinite}")
+    rnd = random.Random(11)
+    occl, real_rows, noise_rows = [], [], []
+    for r in range(rows):
+        y = py + r * lh
+        per_tier = [[] for _ in tiers]
+        noise = []
+        for c in range(cols):
+            if not inside[r, c]:
+                continue
+            val = v[r, c]
+            edge = not all(inside[rr, cc] for rr in (r - 1, r, r + 1) for cc in (c - 1, c, c + 1)
+                           if 0 <= rr < rows and 0 <= cc < cols)
+            if val < 0.13 and not edge:
+                continue
+            idx = min(int(val * len(ramp)), len(ramp) - 1)
+            t = max(i for i, (_, th) in enumerate(tiers[:-1]) if val >= th)
+            if not all(inside[rr, cc] for rr in (r - 1, r, r + 1) for cc in (c - 1, c, c + 1)
+                       if 0 <= rr < rows and 0 <= cc < cols):
+                t, idx = len(tiers) - 1, max(idx, 4)
+            per_tier[t].append(f'<use href="#a{idx}" x="{c * cw:.1f}"/>')
+            if rnd.random() < 0.55:
+                noise.append(f'<use href="#a{rnd.randrange(len(ramp))}" x="{c * cw:.1f}"/>')
+        if not any(per_tier):
+            continue
+        d = 0.9 + r * 0.032 + rnd.random() * 0.12
+        body = "".join(f'<g fill="url(#sc{t})">{"".join(p)}</g>' for t, p in enumerate(per_tier) if p)
+        real_rows.append(f'<g transform="translate({px:.1f} {y:.1f})"><g class="rv" style="--j:{rnd.choice([-1, 1]) * rnd.uniform(8, 36):.0f}px;animation-delay:{d:.2f}s">{body}</g></g>')
+        noise_rows.append(f'<g transform="translate({px:.1f} {y:.1f})" fill="{SIGNAL}"><g class="nz" style="animation-delay:{d - 0.35:.2f}s">{"".join(noise)}</g></g>')
+    g = 3.0
+    for r, c0, c1 in mask_spans(int(pw / g), int(ph / g)):
+        occl.append(f"M{px + c0 * g:.0f} {py - lh + r * g:.0f}h{(c1 - c0) * g:.0f}v{g:.0f}h{-(c1 - c0) * g:.0f}z")
+    s.add(f'<g mask="url(#pfade)"><g class="fl">'
+          f'<path d="{"".join(occl)}" fill="{INK}" class="rv" style="--j:0px;animation-delay:.85s"/>'
+          f'{"".join(noise_rows)}{"".join(real_rows)}</g></g>')
+    s.add(*front)
+
+    # product callouts
+    def at(sx, sy):  # source-image pixel (460×460) → hero coordinates
+        return px + sx / 460 * pw, py + sy / 460 * ph - lh / 2
+
+    callouts = [
+        ("01", "AGENTIC SYSTEMS", at(300, 118), (860, 296), "end", 3.0),
+        ("02", "DATA PIPELINES", at(60, 330), (40, 560), "start", 3.3),
+        ("03", "APPLIED ML", at(330, 300), (860, 560), "end", 3.6),
+    ]
+    s.css.append("@keyframes dr{from{stroke-dashoffset:var(--L)}}@keyframes fi{from{opacity:0}}")
+    for num, label, (ax, ay), (lx, ly), anchor, t0 in callouts:
+        ex = lx if anchor == "start" else lx
+        elbow = (ax + (ex - ax) * 0.35, ly - 14) if ly > ay else (ax + (ex - ax) * 0.25, ly - 14)
+        pts = [(ax, ay), elbow, (ex, ly - 14)]
+        L = sum(math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) for i in range(2))
+        s.add(f'<path d="M{pts[0][0]:.1f} {pts[0][1]:.1f}L{pts[1][0]:.1f} {pts[1][1]:.1f}L{pts[2][0]:.1f} {pts[2][1]:.1f}" fill="none" stroke="{BONE}" stroke-opacity=".55" '
+              f'stroke-dasharray="{L:.0f}" style="--L:{L:.0f};animation:dr .9s {t0:.1f}s cubic-bezier(.65,0,.35,1) both"/>'
+              f'<g style="animation:fi .3s {t0:.1f}s both"><circle cx="{ax:.1f}" cy="{ay:.1f}" r="3.2" fill="{SIGNAL}"/>'
+              f'<circle cx="{ax:.1f}" cy="{ay:.1f}" r="4" fill="none" stroke="{SIGNAL}"><animate attributeName="r" values="4;14" dur="2s" repeatCount="indefinite"/>'
+              f'<animate attributeName="opacity" values="1;0" dur="2s" repeatCount="indefinite"/></circle></g>')
+        n, nw = s.text(num, ex, ly + 4, 11, "M", SIGNAL, anchor)
+        lab_x = ex + nw + 10 if anchor == "start" else ex
+        lab, lw = s.text(label, lab_x, ly + 4, 11, "M", BONE, anchor, ls=2)
+        if anchor == "end":
+            n, _ = s.text(num, ex - lw - 10, ly + 4, 11, "M", SIGNAL, "end")
+        s.add(f'<g style="animation:fi .5s {t0 + 0.7:.1f}s both">{n}{lab}</g>')
 
     # HUD
-    hl, _ = s.text("~/abdulrahman1807", 34, 44, 11, "R", DIM)
-    hr, _ = s.text("README.md", W - 34, 44, 11, "R", DIM, "end")
-    s.add(hl, hr)
+    s.css.append(".hud{animation:fi .8s .2s both}")
+    tl, _ = s.text("AR—1807", 40, 48, 11, "B", BONE, ls=2)
+    tm, _ = s.text("AI & DATA ENGINEER", 450, 48, 11, "M", MUTED, "middle", ls=2)
+    tr, _ = s.text("INDIA · 2026", W - 40, 48, 11, "M", MUTED, "end", ls=2)
+    s.add(f'<g class="hud">{tl}{tm}{tr}<path d="M40 62.5H{W - 40}" stroke="{LINE}"/></g>')
     s.add("</g>")
-    corners(s)
+    corners(s, color=LINE)
     s.render("hero.svg", "Abdul Rahman — AI and data engineer")
 
 
