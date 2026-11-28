@@ -796,7 +796,7 @@ def pipeline():
 def lab():
     rows = [
         ("ORCA", "Marine reasoning layer (SIH/ISRO) · RAG, API, frontend next", 0.70, "~70%", "BACKEND LOGIC"),
-        ("Carty", "Reusable ecommerce product · Rails 8 API + SSR storefront", None, "IN BUILD", "IN PROGRESS"),
+        ("Carty", "Web store and admin shipped (35 PRs) · mobile app next", 0.75, "~75%", "WEB SHIPPED"),
         ("Hospital Analytics", "Patient analytics build · Level 2 next", 1 / 3, "1 / 3", "LEVELS COMPLETE"),
         ("DS2", "Supply-chain bottlenecks · ML & telemetry ingestion", None, "STAGE 01", "IN PROGRESS"),
         ("flowstate", "Momentum racing game in Godot · movement first", None, "PRE-PROTOTYPE", "IN PROGRESS"),
@@ -835,7 +835,7 @@ def lab():
         bg, _ = s.text(big, 900, y, 15, "B", SIGNAL if pct is not None else BONE, "end")
         sm, _ = s.text(small, 900, y + 18, 9, "M", DIM, "end", ls=1.5)
         s.add(bg, sm)
-    s.render("lab.svg", "In progress: ORCA ~70% of backend, Carty in build, Hospital Analytics level 1 of 3, DS2 stage 01, flowstate pre-prototype")
+    s.render("lab.svg", "In progress: ORCA ~70% of backend, Carty ~75% (web shipped, mobile app next), Hospital Analytics level 1 of 3, DS2 stage 01, flowstate pre-prototype")
 
 
 def build_all():

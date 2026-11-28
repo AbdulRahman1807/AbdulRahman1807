@@ -46,7 +46,7 @@
 <picture><source media="(prefers-color-scheme: light)" srcset="assets/h-lab-light.svg"><img src="assets/h-lab-dark.svg" width="100%" alt="04 — in the lab"></picture>
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: light)" srcset="assets/lab-light.svg"><img src="assets/lab-dark.svg" width="100%" alt="In progress: ORCA ~70% of backend logic · Carty in build · Hospital Analytics level 1 of 3 · DS2 stage 01 · flowstate pre-prototype"></picture>
+  <picture><source media="(prefers-color-scheme: light)" srcset="assets/lab-light.svg"><img src="assets/lab-dark.svg" width="100%" alt="In progress: ORCA ~70% of backend logic · Carty ~75%, web shipped, mobile app next · Hospital Analytics level 1 of 3 · DS2 stage 01 · flowstate pre-prototype"></picture>
 </p>
 
 <picture><source media="(prefers-color-scheme: light)" srcset="assets/h-stack-light.svg"><img src="assets/h-stack-dark.svg" width="100%" alt="05 — stack"></picture>
