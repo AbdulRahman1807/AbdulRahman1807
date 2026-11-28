@@ -524,29 +524,31 @@ def viz_inquire(s, x, y, w, h):
     s.add(f'<rect x="{x + 12}" y="{y + 50}" width="{bw + 12:.0f}" height="17" rx="3" fill="none" stroke="{DIM}"/>', badge)
 
 
-def viz_telco(s, x, y, w, h):
-    rows = 8
-    ax0, ax1 = x + 40, x + w - 10
-    ref = ax0 + (ax1 - ax0) * 0.62
-    s.add(f'<path d="M{ref:.1f} {y - 2}V{y + 52}" stroke="{DIM}" stroke-dasharray="2 3"/>')
-    spread = [0.62, 0.60, 0.63, 0.61, 0.62, 0.59, 0.615, 0.40]
-    for i, c in enumerate(spread):
-        cy = y + 3 + i * 6.5
-        cx = ax0 + (ax1 - ax0) * c
-        half = 60 if i < 7 else 46
-        col = SIGNAL if i == 7 else BONE
-        s.add(f'<g style="transform-origin:{cx:.1f}px {cy:.1f}px;animation:grow 1.2s {0.3 + i * 0.1:.2f}s cubic-bezier(.16,1,.3,1) both">'
-              f'<path d="M{cx - half:.1f} {cy}H{cx + half:.1f}" stroke="{col}" stroke-opacity="{.55 if i < 7 else .9}" stroke-width="1.5"/></g>'
-              f'<rect x="{cx - 2:.1f}" y="{cy - 2:.1f}" width="4" height="4" fill="{col}"/>')
-    s.css.append("@keyframes grow{from{transform:scaleX(0)}}")
-    lab, _ = s.text("8 MODELS", x, y + 10, 9, "M", MUTED, ls=1)
-    lab2, _ = s.text("BOOTSTRAP CI", x, y + 24, 9, "M", DIM, ls=1)
-    lab3, _ = s.text("ROC-AUC →", ax1, y + 64, 9, "M", DIM, "end", ls=1)
-    mlp, _ = s.text("MLP", ax0 + (ax1 - ax0) * 0.40 - 52, y + 52, 9, "M", SIGNAL, "end")
-    s.add(lab, lab2, lab3, mlp)
-    # highlight band sweeping over overlapping intervals
-    s.add(f'<rect x="{ref - 70:.1f}" y="{y - 4}" width="140" height="54" fill="{BONE}" opacity="0">'
-          f'<animate attributeName="opacity" values="0;0;.06;0" keyTimes="0;.5;.75;1" dur="4s" repeatCount="indefinite"/></rect>')
+def viz_carty(s, x, y, w, h):
+    """One codebase fanning out to separately branded client stores."""
+    cy = y + 27
+    s.add(f'<rect x="{x}" y="{cy - 17}" width="66" height="34" rx="6" fill="{INK}" stroke="{BONE}" stroke-width="1.4"/>')
+    core, _ = s.text("carty/", x + 33, cy + 4, 10.5, "B", BONE, "middle")
+    cl, _ = s.text("1 CODEBASE", x + 33, y + 62, 8.5, "M", DIM, "middle", ls=1)
+    s.add(core, cl)
+    brands = [SIGNAL, BONE, MUTED]
+    fx0, fw, fh = x + 150, 62, 46
+    for i in range(3):
+        fx = fx0 + i * 86
+        fy = y + 4
+        bus = y - 7  # shared line above the stores, with a drop into each
+        path = f"M{x + 66} {cy}H{x + 96}Q{x + 104} {cy} {x + 104} {cy - 8}V{bus + 8}Q{x + 104} {bus} {x + 112} {bus}H{fx + fw / 2 - 6}Q{fx + fw / 2} {bus} {fx + fw / 2} {bus + 6}V{fy}"
+        s.add(f'<path d="{path}" fill="none" stroke="{LINE}" stroke-width="1.3"/>'
+              f'<rect x="-2.5" y="-2.5" width="5" height="5" fill="{SIGNAL}"><animateMotion path="{path}" dur="2.4s" begin="{i * 0.8:.1f}s" repeatCount="indefinite"/></rect>')
+        cycle = ";".join(brands[(i + j) % 3] for j in range(4))
+        s.add(f'<rect x="{fx}" y="{fy}" width="{fw}" height="{fh}" rx="4" fill="{INK}" stroke="{LINE}"/>'
+              f'<path d="M{fx} {fy + 8}.5h{fw}" stroke="{LINE}"/>'
+              + "".join(f'<circle cx="{fx + 5 + d * 4}" cy="{fy + 4.5}" r="1.2" fill="{DIM}"/>' for d in range(3))
+              + f'<rect x="{fx + 5}" y="{fy + 12}" width="{fw - 10}" height="6" rx="1.5" fill="{brands[i]}">'
+              f'<animate attributeName="fill" values="{cycle}" dur="7.5s" begin="{i * 0.8:.1f}s" calcMode="discrete" repeatCount="indefinite"/></rect>'
+              + "".join(f'<rect x="{fx + 5 + k * 18}" y="{fy + 23}" width="15" height="17" rx="1.5" fill="none" stroke="{DIM}"/>' for k in range(3)))
+        lab, _ = s.text(f"CLIENT {'ABC'[i]}", fx + fw / 2, y + 62, 8.5, "M", DIM, "middle", ls=1)
+        s.add(lab)
 
 
 def viz_hospital(s, x, y, w, h):
@@ -794,11 +796,12 @@ def pipeline():
 def lab():
     rows = [
         ("ORCA", "Marine reasoning layer (SIH/ISRO) · RAG, API, frontend next", 0.70, "~70%", "BACKEND LOGIC"),
+        ("Carty", "Reusable ecommerce product · Rails 8 API + SSR storefront", None, "IN BUILD", "IN PROGRESS"),
         ("Hospital Analytics", "Patient analytics build · Level 2 next", 1 / 3, "1 / 3", "LEVELS COMPLETE"),
         ("DS2", "Supply-chain bottlenecks · ML & telemetry ingestion", None, "STAGE 01", "IN PROGRESS"),
         ("flowstate", "Momentum racing game in Godot · movement first", None, "PRE-PROTOTYPE", "IN PROGRESS"),
     ]
-    s = SVG(900, 278)
+    s = SVG(900, 34 + (len(rows) - 1) * 66 + 46)
     bx, bw = 470, 290
     s.defs.append(f'<pattern id="stripes" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
                   f'<rect width="5" height="12" fill="{SIGNAL}"/>'
@@ -832,7 +835,7 @@ def lab():
         bg, _ = s.text(big, 900, y, 15, "B", SIGNAL if pct is not None else BONE, "end")
         sm, _ = s.text(small, 900, y + 18, 9, "M", DIM, "end", ls=1.5)
         s.add(bg, sm)
-    s.render("lab.svg", "In progress: ORCA ~70% of backend, Hospital Analytics level 1 of 3, DS2 stage 01, flowstate pre-prototype")
+    s.render("lab.svg", "In progress: ORCA ~70% of backend, Carty in build, Hospital Analytics level 1 of 3, DS2 stage 01, flowstate pre-prototype")
 
 
 def build_all():
@@ -857,9 +860,9 @@ def build_all():
     card("04 / DATA", "Inquire",
          ["Natural language to SQL with role-based access", "rules enforced before any query runs."],
          "NL2SQL · RBAC · audit logs", ["FastAPI", "PostgreSQL", "React", "SQLAlchemy"], viz_inquire, "inquire")
-    card("05 / ML", "Telco Churn",
-         ["8 models, from logistic regression to an", "FT-Transformer, compared with CIs and DeLong tests."],
-         "ΔAUC 0.004 vs SE 0.013: the ceiling is the data", ["XGBoost", "FT-Transformer", "FastAPI", "React"], viz_telco, "telco")
+    card("05 / PRODUCT", "Carty",
+         ["Reusable ecommerce platform: one codebase, a", "separately branded store deployed per client."],
+         "SSR storefront · ≤200 KB JS per page · exact money", ["Rails 8", "React Router", "PostgreSQL", "Razorpay"], viz_carty, "carty")
     card("06 / ML", "Hospital Analytics",
          ["Patient segmentation and resource analytics on", "14,399 admissions, validated in PostgreSQL."],
          "5 segments · bootstrap ARI 0.977", ["PostgreSQL", "K-Means", "SQL", "pandas"], viz_hospital, "hospital")

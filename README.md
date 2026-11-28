@@ -33,7 +33,7 @@
   <a href="https://github.com/AbdulRahman1807/hackathon-inquire"><picture><source media="(prefers-color-scheme: light)" srcset="assets/p-inquire-light.svg"><img src="assets/p-inquire-dark.svg" width="49%" alt="Inquire — natural language to SQL with role-based access"></picture></a>
 </p>
 <p align="center">
-  <a href="https://github.com/AbdulRahman1807/telco-churn"><picture><source media="(prefers-color-scheme: light)" srcset="assets/p-telco-light.svg"><img src="assets/p-telco-dark.svg" width="49%" alt="Telco Churn — honest benchmark of 8 models"></picture></a>
+  <a href="https://github.com/AbdulRahman1807/carty"><picture><source media="(prefers-color-scheme: light)" srcset="assets/p-carty-light.svg"><img src="assets/p-carty-dark.svg" width="49%" alt="Carty — reusable ecommerce platform, one branded store per client"></picture></a>
   <a href="https://github.com/AbdulRahman1807/hospital-analytics"><picture><source media="(prefers-color-scheme: light)" srcset="assets/p-hospital-light.svg"><img src="assets/p-hospital-dark.svg" width="49%" alt="Hospital Analytics — patient segmentation on 14,399 admissions"></picture></a>
 </p>
 
@@ -46,7 +46,7 @@
 <picture><source media="(prefers-color-scheme: light)" srcset="assets/h-lab-light.svg"><img src="assets/h-lab-dark.svg" width="100%" alt="04 — in the lab"></picture>
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: light)" srcset="assets/lab-light.svg"><img src="assets/lab-dark.svg" width="100%" alt="In progress: ORCA ~70% of backend logic · Hospital Analytics level 1 of 3 · DS2 stage 01 · flowstate pre-prototype"></picture>
+  <picture><source media="(prefers-color-scheme: light)" srcset="assets/lab-light.svg"><img src="assets/lab-dark.svg" width="100%" alt="In progress: ORCA ~70% of backend logic · Carty in build · Hospital Analytics level 1 of 3 · DS2 stage 01 · flowstate pre-prototype"></picture>
 </p>
 
 <picture><source media="(prefers-color-scheme: light)" srcset="assets/h-stack-light.svg"><img src="assets/h-stack-dark.svg" width="100%" alt="05 — stack"></picture>
