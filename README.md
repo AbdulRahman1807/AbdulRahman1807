@@ -6,6 +6,10 @@
   <picture><source media="(prefers-color-scheme: light)" srcset="assets/tape-light.svg"><img src="assets/tape-dark.svg" width="100%" alt="Agentic systems · Data pipelines · Applied ML · Honest evaluation"></picture>
 </p>
 
+<p align="center">
+  <a href="https://flickoff.back-bench.workers.dev/"><picture><source media="(prefers-color-scheme: light)" srcset="assets/flickoff-light.svg"><img src="assets/flickoff-dark.svg" width="100%" alt="Flickoff, now live. Paper football on a school desk: play against the AI or a friend, free in your browser. Play now."></picture></a>
+</p>
+
 <picture><source media="(prefers-color-scheme: light)" srcset="assets/h-about-light.svg"><img src="assets/h-about-dark.svg" width="100%" alt="01 — whoami"></picture>
 
 <p align="center">

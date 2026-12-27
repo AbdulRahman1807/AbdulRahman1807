@@ -655,6 +655,68 @@ def footer():
     s.render("footer.svg", "Abdul Rahman · AI and data engineer · India")
 
 
+# ── featured: Flickoff ─────────────────────────────────────────────────
+def flickoff():
+    import base64
+    s = SVG(900, 668)
+    W = s.w
+    img = base64.b64encode((ROOT / "scripts" / "src" / "flickoff-preview.jpg").read_bytes()).decode()
+    iy, iw, ih = 34, 900, 472.5  # 1200×630 shown at 0.75
+
+    def at(px, py):  # point in the 1200×630 picture → banner coordinates
+        return px * 0.75, iy + py * 0.75
+
+    # picture with every edge fading into the page, so there is no box
+    s.defs.append(
+        '<linearGradient id="fx"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".1" stop-color="#fff"/>'
+        '<stop offset=".9" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+        '<linearGradient id="fy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".08" stop-color="#fff"/>'
+        '<stop offset=".62" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+        f'<mask id="fxm"><rect x="0" y="{iy}" width="{iw}" height="{ih}" fill="url(#fx)"/></mask>'
+        f'<mask id="fym"><rect x="0" y="{iy}" width="{iw}" height="{ih}" fill="url(#fy)"/></mask>'
+    )
+    s.add(f'<g mask="url(#fym)"><g mask="url(#fxm)"><image href="data:image/jpeg;base64,{img}" x="0" y="{iy}" width="{iw}" height="{ih}" preserveAspectRatio="xMidYMid slice"/></g></g>')
+
+    # a paper football flicked from the pinned ball up through the finger goal, then GOAL
+    bx, by = at(600, 392)
+    gx, gy = at(600, 150)
+    path = f"M{bx:.0f} {by:.0f}C{bx + 40:.0f} {by - 90:.0f} {gx + 30:.0f} {gy + 40:.0f} {gx:.0f} {gy:.0f}L{gx - 6:.0f} {gy - 70:.0f}"
+    T = 4.2
+    s.add(f'<path d="{path}" fill="none" stroke="{SIGNAL}" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round" opacity="0">'
+          f'<animate attributeName="opacity" values="0;.9;.9;0;0" keyTimes="0;.05;.45;.6;1" dur="{T}s" repeatCount="indefinite"/></path>'
+          f'<g><path d="M0 -9L9 7H-9Z" fill="{SIGNAL}" stroke="{INK}" stroke-width="1.2" stroke-linejoin="round"/>'
+          f'<animateMotion path="{path}" dur="{T}s" keyTimes="0;.42;1" keyPoints="0;1;1" calcMode="spline" keySplines=".2 .7 .3 1;0 0 1 1" repeatCount="indefinite" rotate="auto"/>'
+          f'<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.44;.5;1" dur="{T}s" repeatCount="indefinite"/></g>')
+    goal, gw = s.text("GOAL", gx, gy - 52, 46, "B", SIGNAL, "middle", ls=6)
+    s.add(f'<g opacity="0" style="transform-box:fill-box">{goal}'
+          f'<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.44;.5;.82;.92" dur="{T}s" repeatCount="indefinite"/></g>')
+
+    # top row
+    s.css.append("@keyframes blink{50%{opacity:.2}}@keyframes ring{from{transform:scale(1);opacity:.9}to{transform:scale(1.12,1.35);opacity:0}}")
+    s.add(f'<circle cx="6" cy="16" r="5" fill="{SIGNAL}" style="animation:blink 1.2s steps(1) infinite"/>')
+    live, lw = s.text("NOW LIVE", 20, 21, 13, "B", SIGNAL, ls=3.5)
+    side, _ = s.text("FREE · IN YOUR BROWSER · DESKTOP AND MOBILE", W, 21, 10.5, "M", MUTED, "end", ls=2)
+    s.add(live, side)
+
+    # title, call to action, copy
+    t, tw = s.text("FLICKOFF", 0, 566, 92, "B", BONE, ls=2)
+    s.add(t)
+    cta_label = "PLAY NOW  ↗"
+    cw = text_width(cta_label, 19, "B", 2.5) + 48
+    cx0, cy0, ch = W - cw - 24, 500, 62
+    s.add(f'<rect x="{cx0:.1f}" y="{cy0}" width="{cw:.1f}" height="{ch}" rx="31" fill="none" stroke="{SIGNAL}" stroke-width="2" '
+          f'style="transform-origin:{cx0 + cw / 2:.1f}px {cy0 + ch / 2}px;animation:ring 1.8s ease-out infinite"/>'
+          f'<rect x="{cx0:.1f}" y="{cy0}" width="{cw:.1f}" height="{ch}" rx="31" fill="{SIGNAL}"/>')
+    c, _ = s.text(cta_label, cx0 + cw / 2, cy0 + 38, 19, "B", INK, "middle", ls=2.5)
+    s.add(c)
+    d1, _ = s.text("Flick a paper football across a school desk and kick it through your", 0, 604, 15.5, "R", MUTED)
+    d2, _ = s.text("opponent's fingers. Play against the AI or a friend, free in your browser.", 0, 628, 15.5, "R", MUTED)
+    tags, _ = s.text("THREE.JS  ·  RAPIER PHYSICS  ·  TYPESCRIPT  ·  CLOUDFLARE WORKERS", 0, 660, 10.5, "M", DIM, ls=2)
+    url, _ = s.text("flickoff.back-bench.workers.dev", W, 660, 11, "M", SIGNAL, "end")
+    s.add(d1, d2, tags, url)
+    s.render("flickoff.svg", "Flickoff, now live. Paper football on a school desk: play against the AI or a friend, free in your browser")
+
+
 # ── crossed tape ───────────────────────────────────────────────────────
 def tape():
     s = SVG(900, 180)
@@ -845,6 +907,7 @@ def build_all():
                              ("04", "IN THE LAB", "lab"), ("05", "STACK", "stack"), ("06", "CONTACT", "contact")):
         header(idx, label, slug)
     tape()
+    flickoff()
     numbers()
     pipeline()
     lab()
