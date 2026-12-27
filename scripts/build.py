@@ -25,18 +25,16 @@ THEMES = {
     "light": dict(INK="#FFFFFF", LINE="#D1D9E0", BONE="#1F2328", MUTED="#59636E", DIM="#8C959F",
                   PORTRAIT=["#C4BFB6", "#8F8A81", "#57534D", "#1F2328"], PANEL="#F6F8FA"),
 }
-# Accent schemes override the base palette per theme. HUE is the ramp used in the hospital card.
+# Accent schemes override the base palette per theme.
 ACCENTS = {
     "orange": {
-        "dark": dict(SIGNAL="#FF5A1F", HUE=("#EDEAE3", "#F3C8A8", "#F8A57A", "#FB8150")),
-        "light": dict(SIGNAL="#FF5A1F", HUE=("#1F2328", "#B5542A", "#D9541F", "#F0561E")),
+        "dark": dict(SIGNAL="#FF5A1F"),
+        "light": dict(SIGNAL="#FF5A1F"),
     },
     "chartreuse": {
         "dark": dict(SIGNAL="#D4FF00", BONE="#EDEDE8", MUTED="#8E8E8A", DIM="#5C5C58",
-                     PORTRAIT=["#464644", "#787874", "#B4B4AE", "#EDEDE8"],
-                     HUE=("#EDEDE8", "#E4F5A8", "#DCFA6A", "#D8FD33")),
-        "light": dict(SIGNAL="#86AD00", PORTRAIT=["#C2C2BC", "#8C8C86", "#545450", "#1F2328"],
-                      HUE=("#1F2328", "#4F6600", "#6C8C00", "#7DA100")),
+                     PORTRAIT=["#464644", "#787874", "#B4B4AE", "#EDEDE8"]),
+        "light": dict(SIGNAL="#86AD00", PORTRAIT=["#C2C2BC", "#8C8C86", "#545450", "#1F2328"]),
     },
 }
 ACCENT = "chartreuse"
@@ -44,11 +42,11 @@ THEME = "dark"
 
 
 def set_theme(name, accent=None):
-    global THEME, ACCENT, INK, LINE, BONE, MUTED, DIM, PORTRAIT, HUE, SIGNAL, PANEL
+    global THEME, ACCENT, INK, LINE, BONE, MUTED, DIM, PORTRAIT, SIGNAL, PANEL
     THEME, ACCENT = name, accent or ACCENT
     t = {**THEMES[name], **ACCENTS[ACCENT][name]}
     INK, LINE, BONE, MUTED, DIM = t["INK"], t["LINE"], t["BONE"], t["MUTED"], t["DIM"]
-    PORTRAIT, HUE, SIGNAL, PANEL = t["PORTRAIT"], t["HUE"], t["SIGNAL"], t["PANEL"]
+    PORTRAIT, SIGNAL, PANEL = t["PORTRAIT"], t["SIGNAL"], t["PANEL"]
 
 
 set_theme("dark")
@@ -551,26 +549,31 @@ def viz_carty(s, x, y, w, h):
         s.add(lab)
 
 
-def viz_hospital(s, x, y, w, h):
-    rng = random.Random(3)
-    cols = list(HUE) + [SIGNAL]
-    for c in range(5):
-        cx = x + 30 + c * (w - 60) / 4
-        cy = y + 22 + (8 if c % 2 else -4)
-        pts = []
-        for j in range(16):
-            a, r = rng.random() * 6.283, rng.random() ** 0.6 * 17
-            px, py = cx + math.cos(a) * r, cy + math.sin(a) * r * 0.7
-            pts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="1.8" style="animation:j 3s {-rng.random() * 3:.2f}s ease-in-out infinite alternate"/>')
-        s.add(f'<g fill="{cols[c]}" opacity=".9">{"".join(pts)}</g>')
-        s.add(f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="23" ry="17" fill="none" stroke="{DIM}" stroke-dasharray="2 3">'
-              f'<animate attributeName="rx" values="23;25;22;23" dur="2.2s" begin="{c * 0.3:.1f}s" repeatCount="indefinite"/></ellipse>')
-    s.css.append("@keyframes j{from{transform:translate(-1px,0)}to{transform:translate(1px,1px)}}")
-    s.defs.append(f'<linearGradient id="mort"><stop offset="0" stop-color="{BONE}"/><stop offset="1" stop-color="{SIGNAL}"/></linearGradient>')
-    s.add(f'<rect x="{x}" y="{y + 52}" width="{w}" height="3" rx="1.5" fill="url(#mort)"/>')
-    a, _ = s.text("MORTALITY 0.7%", x, y + 66, 9, "M", MUTED, ls=1)
-    b, _ = s.text("71.0%", x + w, y + 66, 9, "M", SIGNAL, "end", ls=1)
-    s.add(a, b)
+def viz_flickoff(s, x, y, w, h):
+    """A paper football flicked off the desk, over the finger crossbar, between the thumbs."""
+    desk = y + 50
+    s.add(f'<path d="M{x} {desk}H{x + w}" stroke="{LINE}" stroke-width="1.5"/>'
+          + "".join(f'<path d="M{x + 14 + i * 46} {desk + 6}h{18 + (i * 7) % 14}" stroke="{LINE}" stroke-dasharray="2 4"/>' for i in range(8)))
+    # goal: thumbs up as uprights, index fingers meeting as the crossbar
+    gx, top, bar = x + w - 60, y + 2, y + 30
+    st = f'fill="none" stroke="{BONE}" stroke-width="3" stroke-linecap="round"'
+    s.add(f'<path d="M{gx - 20} {top}V{bar}H{gx - 2}M{gx + 20} {top}V{bar}H{gx + 2}" {st}/>'
+          f'<path d="M{gx - 20} {bar}V{desk - 4}M{gx + 20} {bar}V{desk - 4}" fill="none" stroke="{DIM}" stroke-width="3" stroke-linecap="round"/>')
+    # the flicking finger and the ball's path
+    bx = x + 34
+    path = f"M{bx} {desk - 6}Q{x + w * 0.45:.0f} {y - 40} {gx} {top + 12}L{gx + 4} {top - 8}"
+    T = 3.6
+    s.add(f'<path d="M{bx - 30} {desk - 3}h18" stroke="{BONE}" stroke-width="5" stroke-linecap="round">'
+          f'<animateTransform attributeName="transform" type="translate" values="0 0;10 0;0 0;0 0" keyTimes="0;.06;.14;1" dur="{T}s" repeatCount="indefinite"/></path>')
+    s.add(f'<path d="{path}" fill="none" stroke="{SIGNAL}" stroke-width="1.4" stroke-dasharray="2 5" opacity="0">'
+          f'<animate attributeName="opacity" values="0;0;.8;.8;0;0" keyTimes="0;.05;.1;.5;.62;1" dur="{T}s" repeatCount="indefinite"/></path>')
+    s.add(f'<g><path d="M0 -6L6 5H-6Z" fill="{SIGNAL}"/>'
+          f'<animateMotion path="{path}" dur="{T}s" keyTimes="0;.05;.5;1" keyPoints="0;0;1;1" calcMode="spline" keySplines="0 0 1 1;.2 .7 .3 1;0 0 1 1" repeatCount="indefinite" rotate="auto"/>'
+          f'<animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;.52;.56;.96;1" dur="{T}s" repeatCount="indefinite"/></g>')
+    goal, _ = s.text("GOAL", gx - 52, y + 22, 13, "B", SIGNAL, "end", ls=3)
+    s.add(f'<g opacity="0">{goal}<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.5;.54;.84;.9" dur="{T}s" repeatCount="indefinite"/></g>')
+    lab, _ = s.text("FLICK", bx - 2, y + 66, 8.5, "M", DIM, "middle", ls=1)
+    s.add(lab)
 
 
 # ── stack ticker ───────────────────────────────────────────────────────
@@ -653,68 +656,6 @@ def footer():
     s.css.append(f"@keyframes fl{{to{{transform:translateX({P}px)}}}}")
     s.add(f'<g mask="url(#fc)">{"".join(lines)}</g>')
     s.render("footer.svg", "Abdul Rahman · AI and data engineer · India")
-
-
-# ── featured: Flickoff ─────────────────────────────────────────────────
-def flickoff():
-    import base64
-    s = SVG(900, 668)
-    W = s.w
-    img = base64.b64encode((ROOT / "scripts" / "src" / "flickoff-preview.jpg").read_bytes()).decode()
-    iy, iw, ih = 34, 900, 472.5  # 1200×630 shown at 0.75
-
-    def at(px, py):  # point in the 1200×630 picture → banner coordinates
-        return px * 0.75, iy + py * 0.75
-
-    # picture with every edge fading into the page, so there is no box
-    s.defs.append(
-        '<linearGradient id="fx"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".1" stop-color="#fff"/>'
-        '<stop offset=".9" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-        '<linearGradient id="fy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".08" stop-color="#fff"/>'
-        '<stop offset=".62" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-        f'<mask id="fxm"><rect x="0" y="{iy}" width="{iw}" height="{ih}" fill="url(#fx)"/></mask>'
-        f'<mask id="fym"><rect x="0" y="{iy}" width="{iw}" height="{ih}" fill="url(#fy)"/></mask>'
-    )
-    s.add(f'<g mask="url(#fym)"><g mask="url(#fxm)"><image href="data:image/jpeg;base64,{img}" x="0" y="{iy}" width="{iw}" height="{ih}" preserveAspectRatio="xMidYMid slice"/></g></g>')
-
-    # a paper football flicked from the pinned ball up through the finger goal, then GOAL
-    bx, by = at(600, 392)
-    gx, gy = at(600, 150)
-    path = f"M{bx:.0f} {by:.0f}C{bx + 40:.0f} {by - 90:.0f} {gx + 30:.0f} {gy + 40:.0f} {gx:.0f} {gy:.0f}L{gx - 6:.0f} {gy - 70:.0f}"
-    T = 4.2
-    s.add(f'<path d="{path}" fill="none" stroke="{SIGNAL}" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round" opacity="0">'
-          f'<animate attributeName="opacity" values="0;.9;.9;0;0" keyTimes="0;.05;.45;.6;1" dur="{T}s" repeatCount="indefinite"/></path>'
-          f'<g><path d="M0 -9L9 7H-9Z" fill="{SIGNAL}" stroke="{INK}" stroke-width="1.2" stroke-linejoin="round"/>'
-          f'<animateMotion path="{path}" dur="{T}s" keyTimes="0;.42;1" keyPoints="0;1;1" calcMode="spline" keySplines=".2 .7 .3 1;0 0 1 1" repeatCount="indefinite" rotate="auto"/>'
-          f'<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.44;.5;1" dur="{T}s" repeatCount="indefinite"/></g>')
-    goal, gw = s.text("GOAL", gx, gy - 52, 46, "B", SIGNAL, "middle", ls=6)
-    s.add(f'<g opacity="0" style="transform-box:fill-box">{goal}'
-          f'<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.44;.5;.82;.92" dur="{T}s" repeatCount="indefinite"/></g>')
-
-    # top row
-    s.css.append("@keyframes blink{50%{opacity:.2}}@keyframes ring{from{transform:scale(1);opacity:.9}to{transform:scale(1.12,1.35);opacity:0}}")
-    s.add(f'<circle cx="6" cy="16" r="5" fill="{SIGNAL}" style="animation:blink 1.2s steps(1) infinite"/>')
-    live, lw = s.text("NOW LIVE", 20, 21, 13, "B", SIGNAL, ls=3.5)
-    side, _ = s.text("FREE · IN YOUR BROWSER · DESKTOP AND MOBILE", W, 21, 10.5, "M", MUTED, "end", ls=2)
-    s.add(live, side)
-
-    # title, call to action, copy
-    t, tw = s.text("FLICKOFF", 0, 566, 92, "B", BONE, ls=2)
-    s.add(t)
-    cta_label = "PLAY NOW  ↗"
-    cw = text_width(cta_label, 19, "B", 2.5) + 48
-    cx0, cy0, ch = W - cw - 24, 500, 62
-    s.add(f'<rect x="{cx0:.1f}" y="{cy0}" width="{cw:.1f}" height="{ch}" rx="31" fill="none" stroke="{SIGNAL}" stroke-width="2" '
-          f'style="transform-origin:{cx0 + cw / 2:.1f}px {cy0 + ch / 2}px;animation:ring 1.8s ease-out infinite"/>'
-          f'<rect x="{cx0:.1f}" y="{cy0}" width="{cw:.1f}" height="{ch}" rx="31" fill="{SIGNAL}"/>')
-    c, _ = s.text(cta_label, cx0 + cw / 2, cy0 + 38, 19, "B", INK, "middle", ls=2.5)
-    s.add(c)
-    d1, _ = s.text("Flick a paper football across a school desk and kick it through your", 0, 604, 15.5, "R", MUTED)
-    d2, _ = s.text("opponent's fingers. Play against the AI or a friend, free in your browser.", 0, 628, 15.5, "R", MUTED)
-    tags, _ = s.text("THREE.JS  ·  RAPIER PHYSICS  ·  TYPESCRIPT  ·  CLOUDFLARE WORKERS", 0, 660, 10.5, "M", DIM, ls=2)
-    url, _ = s.text("flickoff.back-bench.workers.dev", W, 660, 11, "M", SIGNAL, "end")
-    s.add(d1, d2, tags, url)
-    s.render("flickoff.svg", "Flickoff, now live. Paper football on a school desk: play against the AI or a friend, free in your browser")
 
 
 # ── crossed tape ───────────────────────────────────────────────────────
@@ -907,7 +848,6 @@ def build_all():
                              ("04", "IN THE LAB", "lab"), ("05", "STACK", "stack"), ("06", "CONTACT", "contact")):
         header(idx, label, slug)
     tape()
-    flickoff()
     numbers()
     pipeline()
     lab()
@@ -926,9 +866,9 @@ def build_all():
     card("05 / PRODUCT", "Carty",
          ["Reusable ecommerce platform: one codebase, a", "separately branded store deployed per client."],
          "SSR storefront · ≤200 KB JS per page · exact money", ["Rails 8", "React Router", "PostgreSQL", "Razorpay"], viz_carty, "carty")
-    card("06 / ML", "Hospital Analytics",
-         ["Patient segmentation and resource analytics on", "14,399 admissions, validated in PostgreSQL."],
-         "5 segments · bootstrap ARI 0.977", ["PostgreSQL", "K-Means", "SQL", "pandas"], viz_hospital, "hospital")
+    card("06 / SIDE PROJECT", "Flickoff",
+         ["3D paper football on a school desk. Flick it", "through a friend's fingers, or play the AI."],
+         "LIVE · flickoff.back-bench.workers.dev", ["Three.js", "Rapier", "TypeScript", "Cloudflare Workers"], viz_flickoff, "flickoff")
     ticker()
     for label, slug in (("LINKEDIN", "linkedin"), ("EMAIL", "email"), ("PORTFOLIO", "portfolio"), ("DISCORD", "discord")):
         button(label, slug)

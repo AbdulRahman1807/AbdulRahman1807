@@ -6,10 +6,6 @@
   <picture><source media="(prefers-color-scheme: light)" srcset="assets/tape-light.svg"><img src="assets/tape-dark.svg" width="100%" alt="Agentic systems · Data pipelines · Applied ML · Honest evaluation"></picture>
 </p>
 
-<p align="center">
-  <a href="https://flickoff.back-bench.workers.dev/"><picture><source media="(prefers-color-scheme: light)" srcset="assets/flickoff-light.svg"><img src="assets/flickoff-dark.svg" width="100%" alt="Flickoff, now live. Paper football on a school desk: play against the AI or a friend, free in your browser. Play now."></picture></a>
-</p>
-
 <picture><source media="(prefers-color-scheme: light)" srcset="assets/h-about-light.svg"><img src="assets/h-about-dark.svg" width="100%" alt="01 — whoami"></picture>
 
 <p align="center">
@@ -38,12 +34,12 @@
 </p>
 <p align="center">
   <a href="https://github.com/AbdulRahman1807/carty"><picture><source media="(prefers-color-scheme: light)" srcset="assets/p-carty-light.svg"><img src="assets/p-carty-dark.svg" width="49%" alt="Carty — reusable ecommerce platform, one branded store per client"></picture></a>
-  <a href="https://github.com/AbdulRahman1807/hospital-analytics"><picture><source media="(prefers-color-scheme: light)" srcset="assets/p-hospital-light.svg"><img src="assets/p-hospital-dark.svg" width="49%" alt="Hospital Analytics — patient segmentation on 14,399 admissions"></picture></a>
+  <a href="https://flickoff.back-bench.workers.dev/"><picture><source media="(prefers-color-scheme: light)" srcset="assets/p-flickoff-light.svg"><img src="assets/p-flickoff-dark.svg" width="49%" alt="Flickoff — 3D paper football in the browser, live"></picture></a>
 </p>
 
 <p align="center">
 
-**Also:** [`DS2`](https://github.com/AbdulRahman1807/DS2) supply-chain bottleneck prediction &nbsp;·&nbsp; [`flowstate`](https://github.com/AbdulRahman1807/flowstate) momentum racing game in Godot &nbsp;·&nbsp; [`SyntaxLab`](https://github.com/AbdulRahman1807/SyntaxLab) live DBMS classroom tool &nbsp;·&nbsp; [`buzzcode`](https://github.com/AbdulRahman1807/buzzcode) real-time contest buzzer
+**Also:** [`hospital-analytics`](https://github.com/AbdulRahman1807/hospital-analytics) patient segmentation on 14,399 admissions &nbsp;·&nbsp; [`DS2`](https://github.com/AbdulRahman1807/DS2) supply-chain bottleneck prediction &nbsp;·&nbsp; [`flowstate`](https://github.com/AbdulRahman1807/flowstate) momentum racing game in Godot &nbsp;·&nbsp; [`SyntaxLab`](https://github.com/AbdulRahman1807/SyntaxLab) live DBMS classroom tool &nbsp;·&nbsp; [`buzzcode`](https://github.com/AbdulRahman1807/buzzcode) real-time contest buzzer
 
 </p>
 
